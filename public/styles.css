@@ -1,0 +1,1054 @@
+/* ============================================
+   Overdrive Spline Tool 2 - Styles
+   Unity-inspired dark theme layout
+   ============================================ */
+
+/* Reset & Base */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  /* Color palette - Unity-inspired dark theme */
+  --bg-darkest: #1e1e1e;
+  --bg-dark: #252526;
+  --bg-medium: #2d2d30;
+  --bg-light: #3c3c3c;
+  --bg-lighter: #4a4a4d;
+  
+  --border-color: #3f3f46;
+  --border-light: #5a5a5e;
+  
+  --text-primary: #cccccc;
+  --text-secondary: #9a9a9a;
+  --text-muted: #6a6a6a;
+  
+  --accent-primary: #0d6efd;
+  --accent-hover: #0b5ed7;
+  --accent-active: #0a58ca;
+  
+  --accent-orange: #ff6600;
+  --accent-green: #4ec94e;
+  --accent-red: #e74c3c;
+  --accent-blue: #3498db;
+  
+  /* Layout dimensions */
+  --toolbar-height: 40px;
+  --right-panel-width: 300px;
+  --resource-browser-height: 180px;
+  
+  /* Transitions */
+  --transition-fast: 0.1s ease;
+  --transition-normal: 0.2s ease;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+  background-color: var(--bg-darkest);
+  color: var(--text-primary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ============================================
+   App Layout
+   ============================================ */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* ============================================
+   Toolbar
+   ============================================ */
+#toolbar {
+  height: var(--toolbar-height);
+  background-color: var(--bg-medium);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.toolbar-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  font-weight: 500;
+}
+
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 24px;
+  background-color: var(--border-color);
+  margin: 0 4px;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+/* Toolbar buttons */
+#toolbar button {
+  background-color: var(--bg-light);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: 4px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all var(--transition-fast);
+}
+
+#toolbar button:hover {
+  background-color: var(--bg-lighter);
+  border-color: var(--border-light);
+}
+
+#toolbar button:active {
+  background-color: var(--accent-primary);
+}
+
+/* Zoom display */
+.zoom-display {
+  font-family: 'Consolas', 'Courier New', monospace;
+  background-color: var(--bg-dark) !important;
+  padding: 4px 8px;
+  border-radius: 3px;
+  min-width: 55px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+/* Camera coordinates */
+.camera-coord {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background-color: var(--bg-dark);
+  padding: 3px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border-color);
+}
+
+.camera-coord span {
+  color: var(--accent-blue);
+}
+
+/* Checkbox labels */
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background-color: var(--bg-light);
+  border: 1px solid var(--border-color);
+  transition: all var(--transition-fast);
+}
+
+.checkbox-label:hover {
+  background-color: var(--bg-lighter);
+}
+
+.checkbox-label input[type="checkbox"] {
+  cursor: pointer;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+}
+
+/* Select dropdowns */
+#toolbar select {
+  background-color: var(--bg-light);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all var(--transition-fast);
+}
+
+#toolbar select:hover {
+  border-color: var(--border-light);
+}
+
+#toolbar select:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+#toolbar select option {
+  background-color: var(--bg-dark);
+  color: var(--text-primary);
+}
+
+/* Toggle button (Export mode) */
+.toggle-btn {
+  background-color: var(--bg-light) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.toggle-btn.active {
+  background-color: var(--accent-orange) !important;
+  border-color: var(--accent-orange) !important;
+  color: white !important;
+}
+
+/* Menu Dropdowns */
+.menu-dropdown {
+  position: relative;
+}
+
+.menu-btn {
+  background-color: transparent !important;
+  border: none !important;
+  padding: 6px 12px !important;
+  font-weight: 500;
+}
+
+.menu-btn:hover {
+  background-color: var(--bg-light) !important;
+}
+
+.menu-dropdown-content {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background-color: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  min-width: 160px;
+  z-index: 1000;
+  display: none;
+}
+
+.menu-dropdown:hover .menu-dropdown-content,
+.menu-dropdown-content:hover {
+  display: block;
+}
+
+.menu-dropdown-content button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 16px !important;
+  border: none !important;
+  background-color: transparent !important;
+  border-radius: 0 !important;
+}
+
+.menu-dropdown-content button:hover {
+  background-color: var(--accent-primary) !important;
+}
+
+.menu-dropdown-content button:disabled {
+  color: var(--text-muted) !important;
+  cursor: not-allowed;
+}
+
+.menu-dropdown-content button:disabled:hover {
+  background-color: transparent !important;
+}
+
+.menu-divider {
+  height: 1px;
+  background-color: var(--border-color);
+  margin: 4px 0;
+}
+
+.menu-section-label {
+  padding: 6px 16px 4px;
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.add-menu-btn {
+  color: var(--accent-green) !important;
+  font-weight: 600 !important;
+}
+
+/* ============================================
+   Main Content Area
+   ============================================ */
+#main-content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ============================================
+   Workspace
+   ============================================ */
+#workspace {
+  flex: 1;
+  position: relative;
+  background-color: #e0e0e0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+#workspace.panning {
+  cursor: grabbing;
+}
+
+#workspace-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#viewport {
+  transform-origin: 0 0;
+}
+
+/* Gizmo Toolbar */
+#gizmo-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  gap: 2px;
+  background-color: rgba(45, 45, 48, 0.95);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.gizmo-btn {
+  width: 32px;
+  height: 32px;
+  background-color: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.gizmo-btn:hover {
+  background-color: var(--bg-light);
+  color: var(--text-primary);
+}
+
+.gizmo-btn.active {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: white;
+}
+
+.gizmo-btn.disabled,
+.gizmo-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.gizmo-btn.disabled:hover,
+.gizmo-btn:disabled:hover {
+  background-color: var(--bg-medium);
+  color: var(--text-muted);
+}
+
+/* ============================================
+   Right Panels (Hierarchy + Inspector)
+   ============================================ */
+#right-panels {
+  width: calc(var(--right-panel-width) * 2);
+  display: flex;
+  flex-direction: row;
+  background-color: var(--bg-dark);
+  flex-shrink: 0;
+}
+
+#right-panel-resizer {
+  background-color: var(--border-color);
+}
+
+/* ============================================
+   Panels (Generic)
+   ============================================ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background-color: var(--bg-medium);
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.panel-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+.panel-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.panel-action-btn {
+  width: 20px;
+  height: 20px;
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.panel-action-btn:hover {
+  background-color: var(--bg-light);
+  color: var(--text-primary);
+}
+
+.panel-action-btn.add-btn {
+  background-color: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #ffffff;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.panel-action-btn.add-btn:hover {
+  background-color: #4caf50;
+  border-color: #4caf50;
+}
+
+/* Hierarchy Add Dropdown */
+.hierarchy-add-dropdown {
+  position: relative;
+}
+
+.hierarchy-add-dropdown .menu-dropdown-content {
+  right: 0;
+  left: auto;
+  min-width: 160px;
+}
+
+.panel-search {
+  padding: 8px;
+  background-color: var(--bg-dark);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.panel-search input {
+  width: 100%;
+  padding: 6px 10px;
+  background-color: var(--bg-darkest);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.panel-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.panel-search input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+.panel-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.panel-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel-content::-webkit-scrollbar-track {
+  background: var(--bg-darkest);
+}
+
+.panel-content::-webkit-scrollbar-thumb {
+  background: var(--bg-lighter);
+  border-radius: 3px;
+}
+
+.panel-content::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Resizer */
+.panel-resizer {
+  background-color: var(--border-color);
+  flex-shrink: 0;
+}
+
+.panel-resizer.horizontal {
+  height: 4px;
+  cursor: ns-resize;
+}
+
+.panel-resizer.vertical {
+  width: 4px;
+  cursor: ew-resize;
+}
+
+.panel-resizer:hover {
+  background-color: var(--accent-primary);
+}
+
+/* ============================================
+   Hierarchy Panel
+   ============================================ */
+#hierarchy-panel {
+  flex: 1;
+  min-width: 150px;
+  border-right: 1px solid var(--border-color);
+}
+
+#hierarchy-tree {
+  font-size: 11px;
+}
+
+.hierarchy-empty,
+.inspector-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  padding: 20px;
+}
+
+/* Hierarchy Tree Items */
+.hierarchy-item {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.hierarchy-item:hover {
+  background-color: var(--bg-light);
+}
+
+.hierarchy-item.selected {
+  background-color: var(--accent-primary);
+}
+
+.hierarchy-item.dragging {
+  opacity: 0.5;
+}
+
+.hierarchy-item.drop-before {
+  border-top: 2px solid var(--accent-green);
+}
+
+.hierarchy-item.drop-after {
+  border-bottom: 2px solid var(--accent-green);
+}
+
+.hierarchy-item.drop-inside {
+  background-color: var(--accent-green);
+  background-color: rgba(60, 180, 60, 0.3);
+  outline: 1px dashed var(--accent-green);
+}
+
+#hierarchy-tree.drop-root {
+  background-color: rgba(60, 180, 60, 0.15);
+  outline: 2px dashed var(--accent-green);
+  outline-offset: -2px;
+}
+
+.hierarchy-expand {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hierarchy-expand:hover {
+  color: var(--text-primary);
+}
+
+.hierarchy-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.hierarchy-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hierarchy-children {
+  padding-left: 16px;
+}
+
+/* ============================================
+   Inspector Panel
+   ============================================ */
+#inspector-panel {
+  flex: 1;
+  min-width: 150px;
+}
+
+/* Inspector Property Groups */
+.inspector-group {
+  margin-bottom: 12px;
+}
+
+.inspector-group-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 8px;
+}
+
+.inspector-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  gap: 8px;
+}
+
+.inspector-label {
+  width: 80px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.inspector-value {
+  flex: 1;
+}
+
+.inspector-value input,
+.inspector-value select {
+  width: 100%;
+  padding: 4px 8px;
+  background-color: var(--bg-darkest);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+
+.inspector-value input:focus,
+.inspector-value select:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+/* Multi-input row (e.g., X, Y, Z) */
+.inspector-multi {
+  display: flex;
+  gap: 4px;
+}
+
+.inspector-multi-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inspector-multi-item label {
+  font-size: 10px;
+  color: var(--text-muted);
+  width: 14px;
+}
+
+.inspector-multi-item input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Read-only values */
+.inspector-uuid,
+.inspector-parent {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* Hint text */
+.inspector-hint {
+  font-size: 10px;
+}
+
+.inspector-hint .inspector-value {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Checkbox in inspector */
+.inspector-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-checkbox input {
+  width: auto !important;
+}
+
+/* Inspector Actions */
+.inspector-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  margin-top: 8px;
+}
+
+.inspector-delete-btn {
+  width: 100%;
+  padding: 6px 12px;
+  background-color: transparent;
+  border: 1px solid var(--accent-red);
+  border-radius: 3px;
+  color: var(--accent-red);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.inspector-delete-btn:hover {
+  background-color: var(--accent-red);
+  color: var(--text-primary);
+}
+
+/* ============================================
+   Resource Browser
+   ============================================ */
+#resource-browser {
+  height: var(--resource-browser-height);
+  background-color: var(--bg-dark);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+#resource-browser .panel-header {
+  padding: 4px 8px;
+  gap: 6px;
+}
+
+/* Tabs */
+.panel-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tab-btn {
+  background-color: transparent;
+  border: none;
+  padding: 4px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.tab-btn:hover {
+  background-color: var(--bg-light);
+}
+
+.tab-btn.active {
+  background-color: var(--accent-primary);
+  color: white;
+}
+
+.tab-btn.drop-highlight {
+  background-color: var(--accent-secondary);
+  color: white;
+  outline: 2px dashed var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.resource-search {
+  margin-left: auto;
+}
+
+.resource-search input {
+  width: 200px;
+  padding: 4px 8px;
+  background-color: var(--bg-darkest);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.resource-search input::placeholder {
+  color: var(--text-muted);
+}
+
+.resource-search input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+#resource-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.resource-tab {
+  display: none;
+}
+
+.resource-tab.active {
+  display: block;
+}
+
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.resource-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 24px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Resource Item */
+.resource-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px;
+  background-color: var(--bg-medium);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.resource-item:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--bg-light);
+}
+
+.resource-thumbnail {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-darkest);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+
+.resource-thumbnail img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.resource-name {
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+/* ============================================
+   Export Mode Styles
+   ============================================ */
+.export-mode #gizmo-toolbar {
+  display: none;
+}
+
+.export-bounding-box {
+  stroke: var(--accent-orange);
+  stroke-width: 2;
+  stroke-dasharray: 5, 5;
+  fill: rgba(255, 102, 0, 0.1);
+  pointer-events: none;
+}
+
+/* ============================================
+   Utility Classes
+   ============================================ */
+.hidden {
+  display: none !important;
+}
+
+/* Focus styles */
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Drag and Drop styles */
+.drag-over {
+  background-color: rgba(13, 110, 253, 0.1) !important;
+  border-color: var(--accent-primary) !important;
+}
+
+/* Resource drop active state */
+.resource-tab.drop-active {
+  background-color: rgba(13, 110, 253, 0.1);
+  outline: 2px dashed var(--accent-primary);
+  outline-offset: -4px;
+}
+
+.resource-tab.drop-active .resource-empty,
+.resource-tab.drop-active .resource-grid {
+  pointer-events: none;
+}
+
+/* Resource item icon and label */
+.resource-icon {
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.resource-label {
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.resource-thumb {
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-darkest);
+  border-radius: 3px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.resource-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ============================================
+   Context Menu Styles
+   ============================================ */
+.context-menu {
+  position: fixed;
+  background-color: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 4px 0;
+  min-width: 120px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 10000;
+}
+
+.context-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.context-menu-item:hover {
+  background-color: var(--bg-light);
+}
+
+.context-menu-danger {
+  color: var(--accent-error);
+}
+
+.context-menu-danger:hover {
+  background-color: rgba(220, 53, 69, 0.2);
+}

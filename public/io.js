@@ -1,0 +1,654 @@
+/**
+ * Overdrive Spline Tool 2 - IO
+ * Handles saving and loading projects (placeholder)
+ */
+
+// ============================================
+// File Format Version
+// ============================================
+const FILE_VERSION = '2.0';
+
+// ============================================
+// Project State
+// ============================================
+let currentProjectPath = null;
+let projectModified = false;
+
+function markProjectModified() {
+  projectModified = true;
+  updateWindowTitle();
+}
+
+function markProjectSaved() {
+  projectModified = false;
+  updateWindowTitle();
+}
+
+function updateWindowTitle() {
+  const title = currentProjectPath 
+    ? `Overdrive Spline Tool 2 - ${getFileName(currentProjectPath)}${projectModified ? '*' : ''}`
+    : `Overdrive Spline Tool 2${projectModified ? '*' : ''}`;
+  document.title = title;
+}
+
+function getFileName(path) {
+  return path.split(/[/\\]/).pop() || 'Untitled';
+}
+
+// ============================================
+// Serialization
+// ============================================
+function serializeNode(node) {
+  return {
+    id: node.id,
+    x: node.x,
+    y: node.y,
+    rotation: node.rotation,
+    scale: { x: node.scale.x, y: node.scale.y }
+  };
+}
+
+function serializeElement(element) {
+  const base = {
+    id: element.id,
+    type: element.type,
+    name: element.name,
+    pivot: serializeNode(element.pivot),
+    visible: element.visible,
+    locked: element.locked,
+    expanded: element.expanded,
+    children: element.children.map(child => serializeElement(child))
+  };
+  
+  // Add type-specific properties
+  if (element.type === 'Line') {
+    base.lineType = element.lineType;
+    base.thickness = element.thickness;
+    base.color = element.color;
+    base.pivotPoint = element.pivotPoint;
+    base.points = element.points.map(serializeNode);
+  } else if (element.type === 'Transition') {
+    base.thickness = element.thickness;
+    base.color = element.color;
+    base.pivotPoint = element.pivotPoint;
+    base.points = element.points.map(serializeNode);
+  } else if (element.type === 'Path') {
+    base.curveType = element.curveType;
+    base.pivotPoint = element.pivotPoint;
+    base.segmentID = element.segmentID;
+    base.reversed = element.reversed;
+    base.locationsReversed = element.locationsReversed;
+    base.lanes = element.lanes;
+    base.paddingLanes = element.paddingLanes;
+    base.resetPadding = element.resetPadding;
+    base.addBorders = element.addBorders;
+    base.isSingle = element.isSingle;
+    base.singleType = element.singleType;
+    base.startLocationID = element.startLocationID;
+    base.points = element.points.map(serializeNode);
+  } else if (element.type === 'Image') {
+    base.dataUrl = element.dataUrl;
+    base.width = element.width;
+    base.height = element.height;
+    base.opacity = element.opacity;
+    base.rotation = element.rotation;
+    base.scaleX = element.scaleX;
+    base.scaleY = element.scaleY;
+    base.templateId = element.templateId;
+  }
+  
+  return base;
+}
+
+function deserializeNode(data) {
+  const node = new Node(data.x, data.y);
+  node.id = data.id;
+  node.rotation = data.rotation || 0;
+  node.scale = data.scale ? { x: data.scale.x, y: data.scale.y } : { x: 1, y: 1 };
+  return node;
+}
+
+function deserializeElement(data, parent = null) {
+  let element;
+  
+  switch (data.type) {
+    case 'Empty':
+      element = new EmptyElement(data.name);
+      break;
+    case 'Line':
+      element = new LineElement(data.lineType, data.name);
+      element.thickness = data.thickness || 1;
+      element.color = data.color || '#000000';
+      element.pivotPoint = data.pivotPoint || 0;
+      if (data.points) {
+        element.points = data.points.map(deserializeNode);
+      }
+      break;
+    case 'Transition':
+      element = new TransitionElement(data.name);
+      element.pivotPoint = data.pivotPoint || 0;
+      if (data.points) {
+        element.points = data.points.map(deserializeNode);
+      }
+      break;
+    case 'Path':
+      element = new PathElement(data.curveType, data.name);
+      element.pivotPoint = data.pivotPoint || 0;
+      element.segmentID = data.segmentID || 0;
+      element.reversed = data.reversed || false;
+      element.locationsReversed = data.locationsReversed || false;
+      element.lanes = data.lanes || 16;
+      element.paddingLanes = data.paddingLanes || 2;
+      element.resetPadding = data.resetPadding || 0;
+      element.addBorders = data.addBorders !== false;
+      element.isSingle = data.isSingle || false;
+      element.singleType = data.singleType || 'encoded';
+      element.startLocationID = data.startLocationID || 0;
+      if (data.points) {
+        element.points = data.points.map(deserializeNode);
+      }
+      break;
+    case 'Image':
+      element = new ImageElement(data.name);
+      element.dataUrl = data.dataUrl || '';
+      element.width = data.width || 100;
+      element.height = data.height || 100;
+      element.opacity = data.opacity !== undefined ? data.opacity : 1;
+      element.rotation = data.rotation || 0;
+      element.scaleX = data.scaleX || 1;
+      element.scaleY = data.scaleY || 1;
+      element.templateId = data.templateId || null;
+      break;
+    default:
+      element = new EmptyElement(data.name);
+      element.type = data.type;
+  }
+  
+  element.id = data.id;
+  element.pivot = deserializeNode(data.pivot);
+  element.visible = data.visible !== false;
+  element.locked = data.locked || false;
+  element.expanded = data.expanded !== false;
+  element.parent = parent;
+  
+  // Deserialize children
+  if (data.children && data.children.length > 0) {
+    for (const childData of data.children) {
+      const child = deserializeElement(childData, element);
+      element.children.push(child);
+    }
+  }
+  
+  return element;
+}
+
+function serializeProject() {
+  return {
+    version: FILE_VERSION,
+    created: new Date().toISOString(),
+    elements: scene.elements.map(el => serializeElement(el)),
+    viewport: {
+      zoom: state.zoom,
+      camera: { x: state.camera.x, y: state.camera.y }
+    },
+    counter: Element.counter
+  };
+}
+
+function deserializeProject(data) {
+  // Clear current scene
+  scene.clear();
+  
+  // Restore elements
+  if (data.elements) {
+    for (const elData of data.elements) {
+      const element = deserializeElement(elData);
+      scene.elements.push(element);
+    }
+  }
+  
+  // Restore viewport state
+  if (data.viewport) {
+    state.zoom = data.viewport.zoom || 1;
+    state.camera = data.viewport.camera || { x: 0, y: 0 };
+  }
+  
+  // Restore counter
+  if (data.counter) {
+    Element.counter = data.counter;
+  }
+}
+
+// ============================================
+// Save/Load Operations
+// ============================================
+async function saveProject() {
+  if (currentProjectPath) {
+    await saveToPath(currentProjectPath);
+  } else {
+    await saveProjectAs();
+  }
+}
+
+async function saveProjectAs() {
+  if (!window.electronAPI) {
+    console.log('Save As - Electron API not available');
+    return;
+  }
+  
+  const result = await window.electronAPI.showSaveDialog({
+    title: 'Save Project',
+    defaultPath: 'project.osp2',
+    filters: [
+      { name: 'Overdrive Spline Project', extensions: ['osp2'] },
+      { name: 'JSON', extensions: ['json'] }
+    ]
+  });
+  
+  if (!result.canceled && result.filePath) {
+    await saveToPath(result.filePath);
+    currentProjectPath = result.filePath;
+    markProjectSaved();
+  }
+}
+
+async function saveToPath(filePath) {
+  if (!window.electronAPI) {
+    console.log('Save - Electron API not available');
+    return;
+  }
+  
+  const data = serializeProject();
+  const json = JSON.stringify(data, null, 2);
+  
+  await window.electronAPI.writeFile(filePath, json);
+  console.log('Project saved to:', filePath);
+  markProjectSaved();
+}
+
+async function openProject() {
+  if (!window.electronAPI) {
+    console.log('Open - Electron API not available');
+    return;
+  }
+  
+  // Check for unsaved changes
+  if (projectModified) {
+    const proceed = confirm('You have unsaved changes. Continue without saving?');
+    if (!proceed) return;
+  }
+  
+  const result = await window.electronAPI.showOpenDialog({
+    title: 'Open Project',
+    filters: [
+      { name: 'Overdrive Spline Project', extensions: ['osp2'] },
+      { name: 'JSON', extensions: ['json'] },
+      { name: 'All Files', extensions: ['*'] }
+    ],
+    properties: ['openFile']
+  });
+  
+  if (!result.canceled && result.filePaths && result.filePaths.length > 0) {
+    await loadFromPath(result.filePaths[0]);
+  }
+}
+
+async function loadFromPath(filePath) {
+  if (!window.electronAPI) {
+    console.log('Load - Electron API not available');
+    return;
+  }
+  
+  const content = await window.electronAPI.readFile(filePath);
+  const data = JSON.parse(content);
+  
+  deserializeProject(data);
+  currentProjectPath = filePath;
+  
+  // Update UI
+  updateViewport();
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  markProjectSaved();
+  
+  console.log('Project loaded from:', filePath);
+}
+
+// ============================================
+// New Project
+// ============================================
+function newProject() {
+  if (projectModified) {
+    const proceed = confirm('You have unsaved changes. Continue without saving?');
+    if (!proceed) return false;
+  }
+  
+  scene.clear();
+  state.zoom = 1;
+  state.camera = { x: 0, y: 0 };
+  currentProjectPath = null;
+  
+  updateViewport();
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  markProjectSaved();
+  
+  return true;
+}
+
+// ============================================
+// Prefabs System
+// ============================================
+const prefabs = [];
+
+function savePrefab(element) {
+  // Clone the element with new IDs
+  const data = serializeElement(element);
+  
+  // Generate new prefab ID
+  const prefabId = generateUUID();
+  
+  const prefab = {
+    id: prefabId,
+    name: element.name,
+    created: new Date().toISOString(),
+    data: data
+  };
+  
+  prefabs.push(prefab);
+  updatePrefabsGrid();
+  
+  console.log('Prefab saved:', prefab.name);
+  return prefab;
+}
+
+function instantiatePrefab(prefab) {
+  // Generate new IDs for the instantiated element
+  const regenerateIds = (data) => {
+    data.id = generateUUID();
+    if (data.pivot) data.pivot.id = generateUUID();
+    if (data.points) {
+      data.points = data.points.map(p => {
+        p.id = generateUUID();
+        return p;
+      });
+    }
+    if (data.children) {
+      data.children.forEach(regenerateIds);
+    }
+  };
+  
+  const dataClone = JSON.parse(JSON.stringify(prefab.data));
+  regenerateIds(dataClone);
+  
+  const element = deserializeElement(dataClone);
+  element.name = prefab.name + ' (copy)';
+  
+  // Add to scene
+  history.saveState('instantiate prefab');
+  scene.addElement(element);
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  return element;
+}
+
+function deletePrefab(prefabId) {
+  const idx = prefabs.findIndex(p => p.id === prefabId);
+  if (idx >= 0) {
+    prefabs.splice(idx, 1);
+    updatePrefabsGrid();
+  }
+}
+
+function updatePrefabsGrid() {
+  const grid = dom.prefabsTab.querySelector('.resource-grid');
+  if (!grid) return;
+  
+  if (prefabs.length === 0) {
+    grid.innerHTML = '<div class="resource-empty">No prefabs available. Drag elements from hierarchy to save.</div>';
+    return;
+  }
+  
+  grid.innerHTML = '';
+  for (const prefab of prefabs) {
+    const item = createElement('div', {
+      className: 'resource-item',
+      'data-prefab-id': prefab.id,
+      title: prefab.name
+    });
+    
+    const icon = createElement('span', {
+      className: 'resource-icon',
+      textContent: getElementIcon(prefab.data.type, prefab.data)
+    });
+    item.appendChild(icon);
+    
+    const label = createElement('span', {
+      className: 'resource-label',
+      textContent: prefab.name
+    });
+    item.appendChild(label);
+    
+    // Double-click to instantiate
+    item.addEventListener('dblclick', () => {
+      instantiatePrefab(prefab);
+    });
+    
+    // Right-click to delete
+    item.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (confirm(`Delete prefab "${prefab.name}"?`)) {
+        deletePrefab(prefab.id);
+      }
+    });
+    
+    grid.appendChild(item);
+  }
+}
+
+// ============================================
+// Templates System
+// ============================================
+const templates = [];
+
+function addTemplate(name, dataUrl, type) {
+  const template = {
+    id: generateUUID(),
+    name: name,
+    dataUrl: dataUrl,
+    type: type // 'image' or 'svg'
+  };
+  
+  templates.push(template);
+  updateTemplatesGrid();
+  
+  console.log('Template added:', name);
+  return template;
+}
+
+function deleteTemplate(templateId) {
+  const idx = templates.findIndex(t => t.id === templateId);
+  if (idx >= 0) {
+    templates.splice(idx, 1);
+    updateTemplatesGrid();
+  }
+}
+
+function getTemplateById(templateId) {
+  return templates.find(t => t.id === templateId);
+}
+
+function updateTemplatesGrid() {
+  const grid = dom.templatesTab.querySelector('.resource-grid');
+  if (!grid) return;
+  
+  if (templates.length === 0) {
+    grid.innerHTML = '<div class="resource-empty">No templates available. Drag and drop images or SVG files to import.</div>';
+    return;
+  }
+  
+  grid.innerHTML = '';
+  for (const template of templates) {
+    const item = createElement('div', {
+      className: 'resource-item',
+      'data-template-id': template.id,
+      title: template.name
+    });
+    
+    const thumb = createElement('div', {
+      className: 'resource-thumb'
+    });
+    
+    if (template.type === 'image' || template.type === 'svg') {
+      const img = createElement('img', {
+        src: template.dataUrl,
+        alt: template.name
+      });
+      thumb.appendChild(img);
+    }
+    
+    item.appendChild(thumb);
+    
+    const label = createElement('span', {
+      className: 'resource-label',
+      textContent: template.name
+    });
+    item.appendChild(label);
+    
+    // Make draggable to workspace
+    item.draggable = true;
+    item.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('application/x-template-id', template.id);
+      e.dataTransfer.effectAllowed = 'copy';
+      state.templateDragId = template.id;
+    });
+    item.addEventListener('dragend', (e) => {
+      state.templateDragId = null;
+    });
+    
+    // Right-click to delete
+    item.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (confirm(`Delete template "${template.name}"?`)) {
+        deleteTemplate(template.id);
+      }
+    });
+    
+    grid.appendChild(item);
+  }
+}
+
+function setupResourceDropZones() {
+  // Templates tab drop zone for files
+  const templatesGrid = dom.templatesTab;
+  
+  templatesGrid.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    templatesGrid.classList.add('drop-active');
+  });
+  
+  templatesGrid.addEventListener('dragleave', (e) => {
+    if (!templatesGrid.contains(e.relatedTarget)) {
+      templatesGrid.classList.remove('drop-active');
+    }
+  });
+  
+  templatesGrid.addEventListener('drop', (e) => {
+    e.preventDefault();
+    templatesGrid.classList.remove('drop-active');
+    
+    const files = e.dataTransfer.files;
+    for (const file of files) {
+      handleTemplateFileDrop(file);
+    }
+  });
+  
+  // Prefabs tab drop zone for hierarchy elements
+  const prefabsGrid = dom.prefabsTab;
+  
+  prefabsGrid.addEventListener('dragover', (e) => {
+    // Only accept hierarchy drag
+    if (state.hierarchyDragElement) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      prefabsGrid.classList.add('drop-active');
+    }
+  });
+  
+  prefabsGrid.addEventListener('dragleave', (e) => {
+    if (!prefabsGrid.contains(e.relatedTarget)) {
+      prefabsGrid.classList.remove('drop-active');
+    }
+  });
+  
+  prefabsGrid.addEventListener('drop', (e) => {
+    e.preventDefault();
+    prefabsGrid.classList.remove('drop-active');
+    
+    if (state.hierarchyDragElement) {
+      savePrefab(state.hierarchyDragElement);
+      // Switch to prefabs tab to show the new prefab
+      switchTab('prefabs');
+    }
+  });
+  
+  // Also add drop handler to the Prefabs tab button (always visible)
+  const prefabsTabBtn = document.querySelector('[data-tab="prefabs"]');
+  if (prefabsTabBtn) {
+    prefabsTabBtn.addEventListener('dragover', (e) => {
+      if (state.hierarchyDragElement) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        prefabsTabBtn.classList.add('drop-highlight');
+      }
+    });
+    
+    prefabsTabBtn.addEventListener('dragleave', (e) => {
+      prefabsTabBtn.classList.remove('drop-highlight');
+    });
+    
+    prefabsTabBtn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      prefabsTabBtn.classList.remove('drop-highlight');
+      
+      if (state.hierarchyDragElement) {
+        savePrefab(state.hierarchyDragElement);
+        switchTab('prefabs');
+      }
+    });
+  }
+}
+
+function handleTemplateFileDrop(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'webp') {
+    // Image file
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      addTemplate(file.name, e.target.result, 'image');
+    };
+    reader.readAsDataURL(file);
+  } else if (ext === 'svg') {
+    // SVG file
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const svgContent = e.target.result;
+      const dataUrl = 'data:image/svg+xml;base64,' + btoa(svgContent);
+      addTemplate(file.name, dataUrl, 'svg');
+    };
+    reader.readAsText(file);
+  } else {
+    console.warn('Unsupported file type:', ext);
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "overdrive-spline-tool-2",
+  "version": "2.0.0",
+  "description": "Electron application for creating and editing Anki Overdrive track splines - Version 2",
+  "main": "dist/main.js",
+  "scripts": {
+    "start": "npm run build && electron .",
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "dev": "npm run build && electron . --dev",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:mac": "npm run build && electron-builder --mac --x64",
+    "dist:linux": "npm run build && electron-builder --linux --x64",
+    "dist:all": "npm run build && electron-builder --win --mac --linux --x64"
+  },
+  "build": {
+    "appId": "com.overdrive.splinetool2",
+    "productName": "Overdrive Spline Tool 2",
+    "directories": {
+      "output": "builds"
+    },
+    "files": [
+      "dist/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "zip",
+      "icon": "public/icon.ico"
+    },
+    "mac": {
+      "target": "zip",
+      "icon": "public/icon.icns"
+    },
+    "linux": {
+      "target": "zip",
+      "icon": "public/icon.png"
+    }
+  },
+  "keywords": [
+    "electron",
+    "svg",
+    "2d-grid",
+    "spline",
+    "overdrive"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "electron": "^40.4.1",
+    "electron-builder": "^26.7.0",
+    "typescript": "^5.3.0"
+  }
+}

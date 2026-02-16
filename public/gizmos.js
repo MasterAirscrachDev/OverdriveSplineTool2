@@ -1,0 +1,618 @@
+/**
+ * Overdrive Spline Tool 2 - Gizmos
+ * Handles workspace interactions (pan, zoom, element selection, dragging)
+ */
+
+// ============================================
+// Gizmo Initialization
+// ============================================
+function setupGizmos() {
+  // Mouse wheel zoom
+  dom.workspace.addEventListener('wheel', handleWheel, { passive: false });
+  
+  // Mouse controls for pan and element interaction
+  dom.workspace.addEventListener('mousedown', handleWorkspaceMouseDown);
+  document.addEventListener('mousemove', handleWorkspaceMouseMove);
+  document.addEventListener('mouseup', handleWorkspaceMouseUp);
+  
+  // Template drop handling
+  dom.workspace.addEventListener('dragover', (e) => {
+    if (state.templateDragId) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  });
+  
+  dom.workspace.addEventListener('drop', (e) => {
+    const templateId = e.dataTransfer.getData('application/x-template-id') || state.templateDragId;
+    if (templateId) {
+      e.preventDefault();
+      const template = getTemplateById(templateId);
+      if (template) {
+        const worldPos = screenToWorld(e.clientX, e.clientY);
+        
+        // Create ImageElement from template
+        history.saveState('add image');
+        const imageEl = new ImageElement();
+        imageEl.setPosition(worldPos.x, worldPos.y);
+        imageEl.setFromTemplate(template);
+        scene.addElement(imageEl);
+        scene.select(imageEl);
+        
+        renderScene();
+        updateHierarchy();
+        updateInspector();
+      }
+    }
+  });
+}
+
+// ============================================
+// Coordinate Conversion
+// ============================================
+function screenToWorld(screenX, screenY) {
+  const rect = dom.workspace.getBoundingClientRect();
+  return {
+    x: (screenX - rect.left - state.camera.x) / state.zoom,
+    y: (screenY - rect.top - state.camera.y) / state.zoom
+  };
+}
+
+function worldToScreen(worldX, worldY) {
+  const rect = dom.workspace.getBoundingClientRect();
+  return {
+    x: worldX * state.zoom + state.camera.x + rect.left,
+    y: worldY * state.zoom + state.camera.y + rect.top
+  };
+}
+
+// ============================================
+// Hit Testing
+// ============================================
+function hitTestElements(screenX, screenY) {
+  const worldPos = screenToWorld(screenX, screenY);
+  const hitRadius = CONSTANTS.NODE_HIT_RADIUS / state.zoom;
+  
+  // Check all elements (selected element gets priority)
+  const allElements = scene.getAllElements();
+  
+  // Element types with control points
+  const hasControlPoints = (el) => (el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') && el.points;
+  
+  // Check selected element first
+  if (scene.selectedElement) {
+    // For elements with control points, check them first
+    if (hasControlPoints(scene.selectedElement)) {
+      const worldPoints = scene.selectedElement.getWorldPoints();
+      for (let i = 0; i < worldPoints.length; i++) {
+        const pt = worldPoints[i];
+        const dist = distance(worldPos.x, worldPos.y, pt.x, pt.y);
+        if (dist <= hitRadius) {
+          return { element: scene.selectedElement, pointIndex: i };
+        }
+      }
+    }
+    
+    const pos = scene.selectedElement.getWorldPosition();
+    const dist = distance(worldPos.x, worldPos.y, pos.x, pos.y);
+    if (dist <= hitRadius) {
+      return { element: scene.selectedElement, pointIndex: -1 };
+    }
+  }
+  
+  // Check other elements
+  for (const el of allElements) {
+    if (el === scene.selectedElement) continue;
+    if (el.locked) continue;
+    
+    // For elements with control points, check them first
+    if (hasControlPoints(el)) {
+      const worldPoints = el.getWorldPoints();
+      for (let i = 0; i < worldPoints.length; i++) {
+        const pt = worldPoints[i];
+        const dist = distance(worldPos.x, worldPos.y, pt.x, pt.y);
+        if (dist <= hitRadius) {
+          return { element: el, pointIndex: i };
+        }
+      }
+    }
+    
+    const pos = el.getWorldPosition();
+    const dist = distance(worldPos.x, worldPos.y, pos.x, pos.y);
+    
+    if (dist <= hitRadius) {
+      return { element: el, pointIndex: -1 };
+    }
+  }
+  
+  return null;
+}
+
+function hitTestGizmo(screenX, screenY) {
+  if (!scene.selectedElement) return null;
+  
+  const pos = scene.selectedElement.getWorldPosition();
+  const screenPos = worldToScreen(pos.x, pos.y);
+  const dx = screenX - screenPos.x;
+  const dy = screenY - screenPos.y;
+  
+  const arrowLength = CONSTANTS.GIZMO_ARROW_LENGTH;
+  const hitRadius = 15;
+  
+  if (state.gizmoMode === 'translate' || state.gizmoMode === 'scale') {
+    // Check X axis
+    if (dx > 10 && dx < arrowLength + hitRadius && Math.abs(dy) < hitRadius) {
+      return 'x';
+    }
+    // Check Y axis
+    if (dy > 10 && dy < arrowLength + hitRadius && Math.abs(dx) < hitRadius) {
+      return 'y';
+    }
+    // Check center (for scale uniform)
+    if (state.gizmoMode === 'scale') {
+      const centerDist = Math.sqrt(dx * dx + dy * dy);
+      if (centerDist < hitRadius) {
+        return 'xy';
+      }
+    }
+  } else if (state.gizmoMode === 'rotate') {
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const ringRadius = arrowLength * 0.8;
+    if (Math.abs(dist - ringRadius) < hitRadius) {
+      return 'ring';
+    }
+  }
+  
+  return null;
+}
+
+// ============================================
+// Mouse Handling
+// ============================================
+function handleWorkspaceMouseDown(e) {
+  // Ignore if clicking on gizmo toolbar
+  if (e.target.closest('#gizmo-toolbar')) return;
+  
+  const screenX = e.clientX;
+  const screenY = e.clientY;
+  
+  // Check gizmo first (if element selected)
+  const gizmoHit = hitTestGizmo(screenX, screenY);
+  if (gizmoHit && e.button === 0) {
+    // Save state for undo before starting gizmo drag
+    history.saveState('transform');
+    
+    state.isDraggingGizmo = true;
+    state.gizmoAxis = gizmoHit;
+    state.dragStart = { x: screenX, y: screenY };
+    const pos = scene.selectedElement.getWorldPosition();
+    state.dragElementStart = { x: pos.x, y: pos.y };
+    
+    // Save starting rotation/scale for gizmo drag (from pivot node)
+    state.rotationStart = scene.selectedElement.pivot.rotation;
+    state.scaleStart = { x: scene.selectedElement.pivot.scale.x, y: scene.selectedElement.pivot.scale.y };
+    
+    // Calculate starting angle from element center to mouse (for rotation)
+    const worldMouse = screenToWorld(screenX, screenY);
+    state.dragAngleStart = Math.atan2(worldMouse.y - pos.y, worldMouse.x - pos.x) * 180 / Math.PI;
+    
+    // Store original child positions for rotate/scale
+    state.childStartPositions = captureChildPositions(scene.selectedElement);
+    
+    e.preventDefault();
+    return;
+  }
+  
+  // Check if clicking on an element or control point
+  const hitResult = hitTestElements(screenX, screenY);
+  
+  if (hitResult && e.button === 0) {
+    const hitElement = hitResult.element;
+    const pointIndex = hitResult.pointIndex;
+    
+    scene.selectElement(hitElement);
+    
+    // Save state for undo before starting drag
+    history.saveState('move');
+    
+    if (pointIndex >= 0) {
+      // Dragging a control point
+      state.isDraggingControlPoint = true;
+      state.dragControlPointIndex = pointIndex;
+      state.dragStart = { x: screenX, y: screenY };
+      const pt = hitElement.points[pointIndex];
+      state.dragPointStart = { x: pt.x, y: pt.y };
+    } else {
+      // Dragging the element pivot
+      state.isDraggingElement = true;
+      state.dragStart = { x: screenX, y: screenY };
+      const pos = hitElement.getWorldPosition();
+      state.dragElementStart = { x: pos.x, y: pos.y };
+    }
+    
+    updateHierarchy();
+    updateInspector();
+    updateGizmoButtons();
+    renderScene();
+    e.preventDefault();
+    return;
+  }
+  
+  // Click on empty space - deselect
+  if (e.button === 0 && !hitResult) {
+    scene.clearSelection();
+    updateHierarchy();
+    updateInspector();
+    updateGizmoButtons();
+    renderScene();
+  }
+  
+  // Middle mouse button or left click on empty space for panning
+  if (e.button === 1 || (e.button === 0 && !hitResult)) {
+    state.isPanning = true;
+    state.panStart = { x: e.clientX - state.camera.x, y: e.clientY - state.camera.y };
+    dom.workspace.classList.add('panning');
+    e.preventDefault();
+  }
+}
+
+function handleWorkspaceMouseMove(e) {
+  // Dragging gizmo
+  if (state.isDraggingGizmo && scene.selectedElement) {
+    handleGizmoDrag(e);
+    return;
+  }
+  
+  // Dragging control point
+  if (state.isDraggingControlPoint && scene.selectedElement) {
+    const dx = (e.clientX - state.dragStart.x) / state.zoom;
+    const dy = (e.clientY - state.dragStart.y) / state.zoom;
+    
+    // Calculate new position in world space first, then snap
+    const worldPos = scene.selectedElement.getWorldPosition();
+    let worldX = worldPos.x + state.dragPointStart.x + dx;
+    let worldY = worldPos.y + state.dragPointStart.y + dy;
+    
+    // Snap to world grid with Ctrl (ignoring parent misalignment)
+    if (e.ctrlKey) {
+      const snap = getSnapScale(state.zoom);
+      worldX = Math.round(worldX / snap) * snap;
+      worldY = Math.round(worldY / snap) * snap;
+    } else {
+      worldX = Math.round(worldX);
+      worldY = Math.round(worldY);
+    }
+    
+    // Convert back to local coordinates
+    const newX = worldX - worldPos.x;
+    const newY = worldY - worldPos.y;
+    
+    const pt = scene.selectedElement.points[state.dragControlPointIndex];
+    if (pt) {
+      pt.x = newX;
+      pt.y = newY;
+    }
+    
+    renderScene();
+    updateInspector();
+    return;
+  }
+  
+  // Dragging element
+  if (state.isDraggingElement && scene.selectedElement) {
+    const dx = (e.clientX - state.dragStart.x) / state.zoom;
+    const dy = (e.clientY - state.dragStart.y) / state.zoom;
+    
+    // Calculate new world position
+    let newX = state.dragElementStart.x + dx;
+    let newY = state.dragElementStart.y + dy;
+    
+    // Snap to world grid with Ctrl (ignoring parent misalignment)
+    if (e.ctrlKey) {
+      const snap = getSnapScale(state.zoom);
+      newX = Math.round(newX / snap) * snap;
+      newY = Math.round(newY / snap) * snap;
+    } else {
+      newX = Math.round(newX);
+      newY = Math.round(newY);
+    }
+    
+    // Convert world position to local if element has parent
+    if (scene.selectedElement.parent) {
+      const parentPos = scene.selectedElement.parent.getWorldPosition();
+      scene.selectedElement.setPosition(newX - parentPos.x, newY - parentPos.y);
+    } else {
+      scene.selectedElement.setPosition(newX, newY);
+    }
+    
+    renderScene();
+    updateInspector();
+    return;
+  }
+  
+  // Panning
+  if (state.isPanning) {
+    state.camera.x = e.clientX - state.panStart.x;
+    state.camera.y = e.clientY - state.panStart.y;
+    updateViewport();
+  }
+}
+
+function handleWorkspaceMouseUp(e) {
+  if (state.isDraggingGizmo) {
+    state.isDraggingGizmo = false;
+    state.gizmoAxis = null;
+    renderScene(); // Clear axis guide line
+  }
+  
+  if (state.isDraggingElement) {
+    state.isDraggingElement = false;
+  }
+  
+  if (state.isDraggingControlPoint) {
+    state.isDraggingControlPoint = false;
+    state.dragControlPointIndex = -1;
+  }
+  
+  if (state.isPanning) {
+    state.isPanning = false;
+    dom.workspace.classList.remove('panning');
+  }
+}
+
+function handleGizmoDrag(e) {
+  const el = scene.selectedElement;
+  if (!el) return;
+  
+  const dx = (e.clientX - state.dragStart.x) / state.zoom;
+  const dy = (e.clientY - state.dragStart.y) / state.zoom;
+  
+  if (state.gizmoMode === 'translate') {
+    let newX = state.dragElementStart.x;
+    let newY = state.dragElementStart.y;
+    
+    if (state.gizmoAxis === 'x') {
+      newX = state.dragElementStart.x + dx;
+    } else if (state.gizmoAxis === 'y') {
+      newY = state.dragElementStart.y + dy;
+    }
+    
+    // Snap with Ctrl using zoom-based snap scale
+    if (e.ctrlKey) {
+      const snap = getSnapScale(state.zoom);
+      newX = Math.round(newX / snap) * snap;
+      newY = Math.round(newY / snap) * snap;
+    } else {
+      newX = Math.round(newX);
+      newY = Math.round(newY);
+    }
+    
+    // Convert to local position
+    if (el.parent) {
+      const parentPos = el.parent.getWorldPosition();
+      el.setPosition(newX - parentPos.x, newY - parentPos.y);
+    } else {
+      el.setPosition(newX, newY);
+    }
+  } else if (state.gizmoMode === 'rotate' && state.gizmoAxis === 'ring') {
+    // Calculate current angle from element center to mouse
+    const pos = el.getWorldPosition();
+    const worldMouse = screenToWorld(e.clientX, e.clientY);
+    const currentAngle = Math.atan2(worldMouse.y - pos.y, worldMouse.x - pos.x) * 180 / Math.PI;
+    
+    // Calculate delta from start angle
+    let deltaAngle = currentAngle - state.dragAngleStart;
+    let newRotation = state.rotationStart + deltaAngle;
+    
+    // Snap to 15 degree increments with Ctrl
+    if (e.ctrlKey) {
+      newRotation = Math.round(newRotation / 15) * 15;
+    } else {
+      newRotation = Math.round(newRotation);
+    }
+    
+    // Normalize to -180 to 180
+    while (newRotation > 180) newRotation -= 360;
+    while (newRotation < -180) newRotation += 360;
+    
+    // Store rotation on pivot node
+    el.pivot.rotation = newRotation;
+    
+    // Apply rotation to children - calculate delta from original
+    const rotationDelta = newRotation - state.rotationStart;
+    applyRotationToChildren(el, pos, rotationDelta);
+    
+  } else if (state.gizmoMode === 'scale') {
+    // Calculate scale based on drag distance
+    const scaleSensitivity = 0.01;
+    let newScaleX = state.scaleStart.x;
+    let newScaleY = state.scaleStart.y;
+    
+    if (state.gizmoAxis === 'x') {
+      newScaleX = state.scaleStart.x + dx * scaleSensitivity;
+      newScaleX = Math.max(0.1, newScaleX);
+      if (e.ctrlKey) {
+        newScaleX = Math.round(newScaleX * 10) / 10;
+      } else {
+        newScaleX = Math.round(newScaleX * 100) / 100;
+      }
+    } else if (state.gizmoAxis === 'y') {
+      newScaleY = state.scaleStart.y + dy * scaleSensitivity;
+      newScaleY = Math.max(0.1, newScaleY);
+      if (e.ctrlKey) {
+        newScaleY = Math.round(newScaleY * 10) / 10;
+      } else {
+        newScaleY = Math.round(newScaleY * 100) / 100;
+      }
+    } else if (state.gizmoAxis === 'xy') {
+      const dist = (dx + dy) * scaleSensitivity / 2;
+      let newScale = state.scaleStart.x + dist;
+      newScale = Math.max(0.1, newScale);
+      if (e.ctrlKey) {
+        newScale = Math.round(newScale * 10) / 10;
+      } else {
+        newScale = Math.round(newScale * 100) / 100;
+      }
+      newScaleX = newScale;
+      newScaleY = newScale;
+    }
+    
+    // Store scale on pivot node
+    el.pivot.scale.x = newScaleX;
+    el.pivot.scale.y = newScaleY;
+    
+    // Apply scale to children
+    const pos = el.getWorldPosition();
+    const scaleFactorX = newScaleX / state.scaleStart.x;
+    const scaleFactorY = newScaleY / state.scaleStart.y;
+    applyScaleToChildren(el, pos, scaleFactorX, scaleFactorY);
+  }
+  
+  renderScene();
+  updateInspector();
+}
+
+// ============================================
+// Child Transform Helpers
+// ============================================
+
+// Capture original positions of all children and their control points recursively
+function captureChildPositions(element) {
+  const positions = new Map();
+  const controlPoints = new Map();
+  
+  const capture = (children) => {
+    for (const child of children) {
+      const worldPos = child.getWorldPosition();
+      positions.set(child.id, { x: worldPos.x, y: worldPos.y });
+      
+      // Capture control points in world coordinates
+      if (child.points && child.points.length > 0) {
+        const worldPoints = child.points.map(pt => ({
+          x: worldPos.x + pt.x,
+          y: worldPos.y + pt.y
+        }));
+        controlPoints.set(child.id, worldPoints);
+      }
+      
+      capture(child.children);
+    }
+  };
+  
+  capture(element.children);
+  
+  // Store both maps
+  return { positions, controlPoints };
+}
+
+// Apply rotation to all children using their original positions
+function applyRotationToChildren(element, pivotPos, rotationDelta) {
+  const data = state.childStartPositions;
+  if (!data) return;
+  
+  const { positions: childPositions, controlPoints: childControlPoints } = data;
+  
+  const applyToChild = (child) => {
+    const originalPos = childPositions.get(child.id);
+    if (!originalPos) return;
+    
+    // Rotate the original position around the pivot
+    const rotated = rotatePoint(originalPos.x, originalPos.y, pivotPos.x, pivotPos.y, rotationDelta);
+    
+    // Convert back to local coordinates
+    if (child.parent) {
+      const parentPos = child.parent.getWorldPosition();
+      child.setPosition(
+        Math.round(rotated.x - parentPos.x),
+        Math.round(rotated.y - parentPos.y)
+      );
+    } else {
+      child.setPosition(Math.round(rotated.x), Math.round(rotated.y));
+    }
+    
+    // Rotate control points
+    const originalControlPoints = childControlPoints.get(child.id);
+    if (originalControlPoints && child.points) {
+      const childWorldPos = child.getWorldPosition();
+      for (let i = 0; i < child.points.length && i < originalControlPoints.length; i++) {
+        const origPt = originalControlPoints[i];
+        const rotatedPt = rotatePoint(origPt.x, origPt.y, pivotPos.x, pivotPos.y, rotationDelta);
+        // Convert to local coordinates relative to element pivot
+        child.points[i].x = Math.round(rotatedPt.x - childWorldPos.x);
+        child.points[i].y = Math.round(rotatedPt.y - childWorldPos.y);
+      }
+    }
+    
+    // Recursively apply to grandchildren
+    for (const grandchild of child.children) {
+      applyToChild(grandchild);
+    }
+  };
+  
+  for (const child of element.children) {
+    applyToChild(child);
+  }
+}
+
+// Apply scale to all children using their original positions
+function applyScaleToChildren(element, pivotPos, scaleFactorX, scaleFactorY) {
+  const data = state.childStartPositions;
+  if (!data) return;
+  
+  const { positions: childPositions, controlPoints: childControlPoints } = data;
+  
+  const applyToChild = (child) => {
+    const originalPos = childPositions.get(child.id);
+    if (!originalPos) return;
+    
+    // Scale the original position relative to the pivot
+    const scaled = scalePoint(originalPos.x, originalPos.y, pivotPos.x, pivotPos.y, scaleFactorX, scaleFactorY);
+    
+    // Convert back to local coordinates
+    if (child.parent) {
+      const parentPos = child.parent.getWorldPosition();
+      child.setPosition(
+        Math.round(scaled.x - parentPos.x),
+        Math.round(scaled.y - parentPos.y)
+      );
+    } else {
+      child.setPosition(Math.round(scaled.x), Math.round(scaled.y));
+    }
+    
+    // Recursively apply to grandchildren
+    for (const grandchild of child.children) {
+      applyToChild(grandchild);
+    }
+  };
+  
+  for (const child of element.children) {
+    applyToChild(child);
+  }
+}
+
+// ============================================
+// Zoom Handling
+// ============================================
+function handleWheel(e) {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 1 / CONSTANTS.ZOOM_STEP : CONSTANTS.ZOOM_STEP;
+  
+  const rect = dom.workspace.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
+  
+  // Get world position under mouse
+  const worldX = (mouseX - state.camera.x) / state.zoom;
+  const worldY = (mouseY - state.camera.y) / state.zoom;
+  
+  // Apply new zoom
+  const newZoom = clamp(state.zoom * delta, CONSTANTS.ZOOM_MIN, CONSTANTS.ZOOM_MAX);
+  
+  // Adjust camera so zoom centers on mouse position
+  state.camera.x = mouseX - worldX * newZoom;
+  state.camera.y = mouseY - worldY * newZoom;
+  state.zoom = newZoom;
+  
+  updateViewport();
+  renderScene();
+}

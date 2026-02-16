@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overdrive Spline Tool 2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Top Toolbar -->
+    <div id="toolbar">
+      <!-- File Menu -->
+      <div class="toolbar-group">
+        <div class="menu-dropdown">
+          <button class="menu-btn" id="file-menu-btn">File</button>
+          <div class="menu-dropdown-content" id="file-menu">
+            <button id="file-new">New Project</button>
+            <button id="file-open">Open...</button>
+            <div class="menu-divider"></div>
+            <button id="file-save">Save</button>
+            <button id="file-save-as">Save As...</button>
+          </div>
+        </div>
+      </div>
+      
+
+      
+      <!-- View Controls -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">View</span>
+        <div class="toolbar-controls">
+          <button id="zoom-out" title="Zoom Out">−</button>
+          <span id="zoom-level" class="zoom-display">100%</span>
+          <button id="zoom-in" title="Zoom In">+</button>
+          <button id="zoom-reset" title="Reset Zoom">Reset</button>
+        </div>
+      </div>
+      
+      <div class="toolbar-divider"></div>
+      
+      <!-- Camera Position Display -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">Camera</span>
+        <div class="toolbar-controls">
+          <span class="camera-coord">X: <span id="camera-x">0</span>mm</span>
+          <span class="camera-coord">Y: <span id="camera-y">0</span>mm</span>
+        </div>
+      </div>
+      
+      <div class="toolbar-divider"></div>
+      
+      <!-- View Mode Dropdown -->
+      <div class="toolbar-group">
+        <span class="toolbar-label">Track View</span>
+        <div class="toolbar-controls">
+          <select id="view-mode" title="Track View Mode">
+            <option value="spline">Spline</option>
+            <option value="simple" selected>Simple</option>
+            <option value="full">Full</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="toolbar-divider"></div>
+      
+      <!-- Grid Toggle -->
+      <div class="toolbar-group">
+        <label class="checkbox-label" title="Show Overdrive 280mm grid overlay">
+          <input type="checkbox" id="overdrive-grid-toggle">
+          <span>280mm Grid</span>
+        </label>
+      </div>
+      
+      <!-- Spacer -->
+      <div class="toolbar-spacer"></div>
+      
+      <!-- Export Mode Toggle -->
+      <div class="toolbar-group">
+        <button id="export-mode-btn" class="toggle-btn" title="Toggle Export Mode">
+          Export Mode
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div id="main-content">
+      <!-- Workspace Canvas -->
+      <div id="workspace">
+        <svg id="workspace-svg" width="100%" height="100%">
+          <defs>
+            <!-- Grid pattern in millimeters -->
+            <pattern id="grid-pattern" width="10" height="10" patternUnits="userSpaceOnUse">
+              <rect width="10" height="10" fill="#e0e0e0"/>
+              <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#c8c8c8" stroke-width="0.5"/>
+            </pattern>
+            <pattern id="grid-pattern-major" width="100" height="100" patternUnits="userSpaceOnUse">
+              <rect width="100" height="100" fill="url(#grid-pattern)"/>
+              <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#b0b0b0" stroke-width="1"/>
+            </pattern>
+            <!-- Overdrive Grid pattern (280mm units) -->
+            <pattern id="overdrive-grid-pattern" width="280" height="280" patternUnits="userSpaceOnUse">
+              <rect width="280" height="280" fill="url(#grid-pattern-major)"/>
+              <path d="M 280 0 L 0 0 0 280" fill="none" stroke="#ff6600" stroke-width="2"/>
+            </pattern>
+          </defs>
+          <!-- Main transform group for pan and zoom -->
+          <g id="viewport">
+            <!-- Grid background -->
+            <rect id="grid-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid-pattern-major)"/>
+            <!-- Overdrive Grid (280mm units) - hidden by default -->
+            <rect id="overdrive-grid-bg" x="-5600" y="-5600" width="11200" height="11200" fill="url(#overdrive-grid-pattern)" style="display: none;"/>
+            <!-- Axes -->
+            <line id="x-axis" x1="-5000" y1="0" x2="5000" y2="0" stroke="#dd3333" stroke-width="2"/>
+            <line id="y-axis" x1="0" y1="-5000" x2="0" y2="5000" stroke="#33aa33" stroke-width="2"/>
+            <!-- Content group for all workspace elements -->
+            <g id="content">
+              <!-- Templates layer (background) -->
+              <g id="templates-layer"></g>
+              <!-- Elements layer -->
+              <g id="elements-layer"></g>
+              <!-- Gizmo layer (foreground) -->
+              <g id="gizmo-layer"></g>
+            </g>
+          </g>
+        </svg>
+        
+        <!-- Gizmo Mode Selector (floating in workspace) -->
+        <div id="gizmo-toolbar">
+          <button id="gizmo-translate" class="gizmo-btn active" title="Translate (W)">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path fill="currentColor" d="M12 2l4 4h-3v6h6v-3l4 4-4 4v-3h-6v6h3l-4 4-4-4h3v-6H5v3l-4-4 4-4v3h6V6H8l4-4z"/>
+            </svg>
+          </button>
+          <button id="gizmo-rotate" class="gizmo-btn" title="Rotate (E)">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path fill="currentColor" d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/>
+            </svg>
+          </button>
+          <button id="gizmo-scale" class="gizmo-btn" title="Scale (R)">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path fill="currentColor" d="M21 21H3V3h18v18zm-2-2V5H5v14h14zm-4-4h-2v-4h-4v-2h4V5h2v4h4v2h-4v4z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Right Panel Resizer (resize entire right panel width) -->
+      <div class="panel-resizer vertical" id="right-panel-resizer"></div>
+      
+      <!-- Right Panel Container (Hierarchy + Inspector) -->
+      <div id="right-panels">
+        <!-- Hierarchy Panel -->
+        <div id="hierarchy-panel" class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Hierarchy</span>
+            <div class="panel-actions">
+              <!-- Add Menu (moved from toolbar) -->
+              <div class="menu-dropdown hierarchy-add-dropdown">
+                <button class="panel-action-btn add-btn" id="add-menu-btn" title="Add Element">+</button>
+                <div class="menu-dropdown-content" id="add-menu">
+                  <div class="menu-section-label">Basic</div>
+                  <button id="add-empty">Empty Element</button>
+                  <div class="menu-divider"></div>
+                  <div class="menu-section-label">Lines (Graphical)</div>
+                  <button id="add-linear">Linear Line</button>
+                  <button id="add-bezier">Bezier Line</button>
+                  <button id="add-quadratic">Quadratic Line</button>
+                  <div class="menu-divider"></div>
+                  <div class="menu-section-label">Paths (Track Data)</div>
+                  <button id="add-path-linear">Linear Path</button>
+                  <button id="add-path-bezier">Bezier Path</button>
+                  <button id="add-path-quadratic">Quadratic Path</button>
+                  <div class="menu-divider"></div>
+                  <div class="menu-section-label">Special</div>
+                  <button id="add-transition">Transition</button>
+                </div>
+              </div>
+              <button id="hierarchy-collapse-all" class="panel-action-btn" title="Collapse All">−</button>
+              <button id="hierarchy-expand-all" class="panel-action-btn" title="Expand All">+</button>
+            </div>
+          </div>
+          <div class="panel-search">
+            <input type="text" id="hierarchy-search" placeholder="Search...">
+          </div>
+          <div id="hierarchy-tree" class="panel-content">
+            <!-- Tree structure will be populated here -->
+            <div class="hierarchy-empty">No elements in scene</div>
+          </div>
+        </div>
+        
+        <!-- Resizer -->
+        <div class="panel-resizer vertical" id="hierarchy-inspector-resizer"></div>
+        
+        <!-- Inspector Panel -->
+        <div id="inspector-panel" class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Inspector</span>
+          </div>
+          <div id="inspector-content" class="panel-content">
+            <!-- Inspector content will be populated based on selection -->
+            <div class="inspector-empty">No element selected</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Bottom Resource Browser -->
+    <div id="resource-browser">
+      <div class="panel-header">
+        <span class="panel-title">Assets</span>
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="templates">Templates</button>
+          <button class="tab-btn" data-tab="prefabs">Prefabs</button>
+        </div>
+        <div class="panel-search resource-search">
+          <input type="text" id="resource-search" placeholder="Search assets...">
+        </div>
+      </div>
+      <div id="resource-content" class="panel-content">
+        <!-- Templates Tab -->
+        <div id="templates-tab" class="resource-tab active">
+          <div class="resource-grid">
+            <div class="resource-empty">No templates available. Drag and drop images or SVG files to import.</div>
+          </div>
+        </div>
+        <!-- Prefabs Tab -->
+        <div id="prefabs-tab" class="resource-tab">
+          <div class="resource-grid">
+            <div class="resource-empty">No prefabs available. Create prefabs from selected elements.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (loaded in dependency order) -->
+  <script src="utilities.js"></script>
+  <script src="workspace.js"></script>
+  <script src="track-generator.js"></script>
+  <script src="rendering.js"></script>
+  <script src="inputs.js"></script>
+  <script src="gizmos.js"></script>
+  <script src="io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

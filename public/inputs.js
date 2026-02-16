@@ -1,0 +1,408 @@
+/**
+ * Overdrive Spline Tool 2 - Inputs
+ * Handles global event handlers (keyboard, menus, toolbar)
+ */
+
+// ============================================
+// Input Initialization
+// ============================================
+function setupInputs() {
+  setupKeyboard();
+  setupToolbar();
+  setupFileMenu();
+  setupAddMenu();
+  setupTabs();
+  setupPanelResizers();
+}
+
+// ============================================
+// Keyboard Handling
+// ============================================
+function setupKeyboard() {
+  document.addEventListener('keydown', handleKeyDown);
+}
+
+function handleKeyDown(e) {
+  // Don't handle if typing in an input
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  
+  // Undo/Redo
+  if (e.ctrlKey && e.key === 'z') {
+    e.preventDefault();
+    if (history.undo()) {
+      renderScene();
+      updateHierarchy();
+      updateInspector();
+      updateGizmoButtons();
+    }
+    return;
+  }
+  
+  if (e.ctrlKey && e.key === 'y') {
+    e.preventDefault();
+    if (history.redo()) {
+      renderScene();
+      updateHierarchy();
+      updateInspector();
+      updateGizmoButtons();
+    }
+    return;
+  }
+  
+  // Gizmo shortcuts
+  if (e.key === 'w' || e.key === 'W') {
+    setGizmoMode('translate');
+  } else if (e.key === 'e' || e.key === 'E') {
+    setGizmoMode('rotate');
+  } else if (e.key === 'r' || e.key === 'R') {
+    setGizmoMode('scale');
+  }
+  
+  // Delete selected element
+  if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selectedElement) {
+    history.saveState('delete');
+    scene.removeElement(scene.selectedElement);
+    renderScene();
+    updateHierarchy();
+    updateInspector();
+    updateGizmoButtons();
+  }
+  
+  // Escape to deselect
+  if (e.key === 'Escape') {
+    scene.clearSelection();
+    renderScene();
+    updateHierarchy();
+    updateInspector();
+    updateGizmoButtons();
+  }
+  
+  // Focus on selected (F key)
+  if (e.key === 'f' || e.key === 'F') {
+    if (scene.selectedElement) {
+      focusOnElement(scene.selectedElement);
+    }
+  }
+}
+
+// Focus camera on an element
+function focusOnElement(element) {
+  const pos = element.getWorldPosition();
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  
+  state.camera.x = workspaceRect.width / 2 - pos.x * state.zoom;
+  state.camera.y = workspaceRect.height / 2 - pos.y * state.zoom;
+  
+  updateViewport();
+  renderScene();
+}
+
+// ============================================
+// Toolbar Controls
+// ============================================
+function setupToolbar() {
+  // Zoom controls
+  dom.zoomIn.addEventListener('click', () => setZoom(state.zoom * CONSTANTS.ZOOM_STEP));
+  dom.zoomOut.addEventListener('click', () => setZoom(state.zoom / CONSTANTS.ZOOM_STEP));
+  dom.zoomReset.addEventListener('click', () => {
+    setZoom(1);
+    state.camera = { x: 0, y: 0 };
+    updateViewport();
+    renderScene();
+  });
+  
+  // Gizmo mode buttons
+  dom.gizmoTranslate.addEventListener('click', () => setGizmoMode('translate'));
+  dom.gizmoRotate.addEventListener('click', () => setGizmoMode('rotate'));
+  dom.gizmoScale.addEventListener('click', () => setGizmoMode('scale'));
+  
+  // View mode dropdown
+  dom.viewMode.addEventListener('change', (e) => {
+    state.viewMode = e.target.value;
+    trackGenerator.setViewMode(e.target.value);
+    renderScene();
+  });
+  
+  // Overdrive grid toggle
+  dom.overdriveGridToggle.addEventListener('change', (e) => {
+    state.overdriveGridEnabled = e.target.checked;
+    dom.overdriveGridBg.style.display = state.overdriveGridEnabled ? 'block' : 'none';
+  });
+  
+  // Export mode toggle
+  dom.exportModeBtn.addEventListener('click', toggleExportMode);
+}
+
+function setZoom(newZoom) {
+  state.zoom = clamp(newZoom, CONSTANTS.ZOOM_MIN, CONSTANTS.ZOOM_MAX);
+  updateViewport();
+  renderScene();
+}
+
+function toggleExportMode() {
+  state.exportMode = !state.exportMode;
+  dom.app.classList.toggle('export-mode', state.exportMode);
+  dom.exportModeBtn.classList.toggle('active', state.exportMode);
+}
+
+// ============================================
+// File Menu
+// ============================================
+function setupFileMenu() {
+  document.getElementById('file-new')?.addEventListener('click', () => {
+    if (confirm('Create new project? Unsaved changes will be lost.')) {
+      scene.clear();
+      history.clear();
+      renderScene();
+      updateHierarchy();
+      updateInspector();
+      updateGizmoButtons();
+    }
+  });
+  
+  document.getElementById('file-open')?.addEventListener('click', () => {
+    openProject();
+  });
+  
+  document.getElementById('file-save')?.addEventListener('click', () => {
+    saveProject();
+  });
+  
+  document.getElementById('file-save-as')?.addEventListener('click', () => {
+    saveProjectAs();
+  });
+}
+
+// ============================================
+// Add Menu
+// ============================================
+function setupAddMenu() {
+  document.getElementById('add-empty')?.addEventListener('click', () => {
+    createEmptyElement();
+  });
+  
+  document.getElementById('add-linear')?.addEventListener('click', () => {
+    createLineElement('linear');
+  });
+  
+  document.getElementById('add-bezier')?.addEventListener('click', () => {
+    createLineElement('bezier');
+  });
+  
+  document.getElementById('add-quadratic')?.addEventListener('click', () => {
+    createLineElement('quadratic');
+  });
+  
+  document.getElementById('add-transition')?.addEventListener('click', () => {
+    createTransitionElement();
+  });
+  
+  // Path elements (Overdrive track segments)
+  document.getElementById('add-path-linear')?.addEventListener('click', () => {
+    createPathElement('linear');
+  });
+  
+  document.getElementById('add-path-bezier')?.addEventListener('click', () => {
+    createPathElement('bezier');
+  });
+  
+  document.getElementById('add-path-quadratic')?.addEventListener('click', () => {
+    createPathElement('quadratic');
+  });
+}
+
+// ============================================
+// Element Creation
+// ============================================
+function createEmptyElement() {
+  // Save state for undo before creating element
+  history.saveState('create');
+  
+  // Create at center of current view
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  
+  const element = new EmptyElement();
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
+  // If we have a selected element, make new element a sibling
+  if (scene.selectedElement && scene.selectedElement.parent) {
+    scene.selectedElement.parent.addChild(element);
+  } else {
+    scene.addElement(element);
+  }
+  
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  console.log('Created Empty Element:', element.name, 'at', element.pivot.x, element.pivot.y);
+}
+
+function createLineElement(lineType) {
+  // Save state for undo before creating element
+  history.saveState('create');
+  
+  // Create at center of current view
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  
+  const element = new LineElement(lineType);
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
+  // If we have a selected element, make new element a sibling
+  if (scene.selectedElement && scene.selectedElement.parent) {
+    scene.selectedElement.parent.addChild(element);
+  } else {
+    scene.addElement(element);
+  }
+  
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  console.log('Created Line Element:', element.name, 'type:', lineType);
+}
+
+function createTransitionElement() {
+  // Save state for undo before creating element
+  history.saveState('create');
+  
+  // Create at center of current view
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  
+  const element = new TransitionElement();
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
+  // If we have a selected element, make new element a sibling
+  if (scene.selectedElement && scene.selectedElement.parent) {
+    scene.selectedElement.parent.addChild(element);
+  } else {
+    scene.addElement(element);
+  }
+  
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  console.log('Created Transition Element:', element.name);
+}
+
+function createPathElement(curveType) {
+  // Save state for undo before creating element
+  history.saveState('create');
+  
+  // Create at center of current view
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  
+  const element = new PathElement(curveType);
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
+  // Auto-assign next segment ID based on existing paths
+  const existingPaths = scene.getAllElements().filter(e => e.type === 'Path');
+  element.segmentID = existingPaths.length;
+  
+  // If we have a selected element, make new element a sibling
+  if (scene.selectedElement && scene.selectedElement.parent) {
+    scene.selectedElement.parent.addChild(element);
+  } else {
+    scene.addElement(element);
+  }
+  
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  console.log('Created Path Element:', element.name, 'type:', curveType, 'ID:', element.segmentID);
+}
+
+// ============================================
+// Resource Browser Tabs
+// ============================================
+function setupTabs() {
+  dom.tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+}
+
+function switchTab(tabName) {
+  dom.tabButtons.forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  
+  dom.templatesTab.classList.toggle('active', tabName === 'templates');
+  dom.prefabsTab.classList.toggle('active', tabName === 'prefabs');
+}
+
+// ============================================
+// Panel Resizers
+// ============================================
+function setupPanelResizers() {
+  const hierarchyResizer = dom.hierarchyInspectorResizer;
+  const hierarchyPanel = dom.hierarchyPanel;
+  let isResizingHierarchy = false;
+  
+  hierarchyResizer.addEventListener('mousedown', (e) => {
+    isResizingHierarchy = true;
+    document.body.style.cursor = 'ew-resize';
+    e.preventDefault();
+  });
+  
+  const rightPanelResizer = dom.rightPanelResizer;
+  const rightPanels = dom.rightPanels;
+  let isResizingRightPanel = false;
+  
+  rightPanelResizer.addEventListener('mousedown', (e) => {
+    isResizingRightPanel = true;
+    document.body.style.cursor = 'ew-resize';
+    e.preventDefault();
+  });
+  
+  document.addEventListener('mousemove', (e) => {
+    if (isResizingHierarchy) {
+      const container = document.getElementById('right-panels');
+      const containerRect = container.getBoundingClientRect();
+      const newWidth = e.clientX - containerRect.left;
+      const minWidth = 120;
+      const maxWidth = containerRect.width - 150;
+      
+      hierarchyPanel.style.flex = 'none';
+      hierarchyPanel.style.width = clamp(newWidth, minWidth, maxWidth) + 'px';
+    }
+    
+    if (isResizingRightPanel) {
+      const appRect = dom.app.getBoundingClientRect();
+      const newWidth = appRect.right - e.clientX;
+      const minWidth = 300;
+      const maxWidth = appRect.width - 400;
+      
+      rightPanels.style.width = clamp(newWidth, minWidth, maxWidth) + 'px';
+    }
+  });
+  
+  document.addEventListener('mouseup', () => {
+    if (isResizingHierarchy || isResizingRightPanel) {
+      isResizingHierarchy = false;
+      isResizingRightPanel = false;
+      document.body.style.cursor = '';
+    }
+  });
+}
