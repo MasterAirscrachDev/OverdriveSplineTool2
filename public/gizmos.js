@@ -131,7 +131,20 @@ function hitTestElements(screenX, screenY) {
 function hitTestGizmo(screenX, screenY) {
   if (!scene.selectedElement) return null;
   
-  const pos = scene.selectedElement.getWorldPosition();
+  // Determine gizmo position - either on selected control point or element pivot
+  let pos;
+  const el = scene.selectedElement;
+  const hasControlPoints = (el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') && el.points;
+  
+  if (hasControlPoints && state.selectedControlPointIndex >= 0 && state.selectedControlPointIndex < el.points.length) {
+    // Gizmo is on selected control point
+    const worldPoints = el.getWorldPoints();
+    pos = { x: worldPoints[state.selectedControlPointIndex].x, y: worldPoints[state.selectedControlPointIndex].y };
+  } else {
+    // Gizmo is on element pivot
+    pos = el.getWorldPosition();
+  }
+  
   const screenPos = worldToScreen(pos.x, pos.y);
   const dx = screenX - screenPos.x;
   const dy = screenY - screenPos.y;
@@ -140,6 +153,11 @@ function hitTestGizmo(screenX, screenY) {
   const hitRadius = 15;
   
   if (state.gizmoMode === 'translate' || state.gizmoMode === 'scale') {
+    // Check center (for free drag in translate, uniform scale in scale)
+    const centerDist = Math.sqrt(dx * dx + dy * dy);
+    if (centerDist < hitRadius) {
+      return 'xy';
+    }
     // Check X axis
     if (dx > 10 && dx < arrowLength + hitRadius && Math.abs(dy) < hitRadius) {
       return 'x';
@@ -147,13 +165,6 @@ function hitTestGizmo(screenX, screenY) {
     // Check Y axis
     if (dy > 10 && dy < arrowLength + hitRadius && Math.abs(dx) < hitRadius) {
       return 'y';
-    }
-    // Check center (for scale uniform)
-    if (state.gizmoMode === 'scale') {
-      const centerDist = Math.sqrt(dx * dx + dy * dy);
-      if (centerDist < hitRadius) {
-        return 'xy';
-      }
     }
   } else if (state.gizmoMode === 'rotate') {
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -188,6 +199,14 @@ function handleWorkspaceMouseDown(e) {
     const pos = scene.selectedElement.getWorldPosition();
     state.dragElementStart = { x: pos.x, y: pos.y };
     
+    // Also save control point start position if gizmo is on a control point
+    const el = scene.selectedElement;
+    const hasControlPoints = (el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') && el.points;
+    if (hasControlPoints && state.selectedControlPointIndex >= 0 && state.selectedControlPointIndex < el.points.length) {
+      const pt = el.points[state.selectedControlPointIndex];
+      state.dragPointStart = { x: pt.x, y: pt.y };
+    }
+    
     // Save starting rotation/scale for gizmo drag (from pivot node)
     state.rotationStart = scene.selectedElement.pivot.rotation;
     state.scaleStart = { x: scene.selectedElement.pivot.scale.x, y: scene.selectedElement.pivot.scale.y };
@@ -215,16 +234,41 @@ function handleWorkspaceMouseDown(e) {
     // Save state for undo before starting drag
     history.saveState('move');
     
-    if (pointIndex >= 0) {
-      // Dragging a control point
+    // Check if this is an element with control points and pivot mode
+    const hasControlPoints = (hitElement.type === 'Line' || hitElement.type === 'Transition' || hitElement.type === 'Path') && hitElement.points;
+    
+    if (pointIndex >= 0 && hasControlPoints) {
+      // Check if clicking on the pivot point (start or end mode)
+      const pivotIdx = hitElement.getPivotPointIndex();
+      
+      if (pivotIdx >= 0 && pointIndex === pivotIdx) {
+        // Clicking on pivot point - move the whole element
+        state.isDraggingElement = true;
+        state.selectedControlPointIndex = -1;
+        state.dragStart = { x: screenX, y: screenY };
+        const pos = hitElement.getWorldPosition();
+        state.dragElementStart = { x: pos.x, y: pos.y };
+      } else {
+        // Dragging a regular control point
+        state.isDraggingControlPoint = true;
+        state.dragControlPointIndex = pointIndex;
+        state.selectedControlPointIndex = pointIndex;
+        state.dragStart = { x: screenX, y: screenY };
+        const pt = hitElement.points[pointIndex];
+        state.dragPointStart = { x: pt.x, y: pt.y };
+      }
+    } else if (pointIndex >= 0) {
+      // Dragging a control point on empty element or similar
       state.isDraggingControlPoint = true;
       state.dragControlPointIndex = pointIndex;
+      state.selectedControlPointIndex = pointIndex;
       state.dragStart = { x: screenX, y: screenY };
       const pt = hitElement.points[pointIndex];
       state.dragPointStart = { x: pt.x, y: pt.y };
     } else {
       // Dragging the element pivot
       state.isDraggingElement = true;
+      state.selectedControlPointIndex = -1;
       state.dragStart = { x: screenX, y: screenY };
       const pos = hitElement.getWorldPosition();
       state.dragElementStart = { x: pos.x, y: pos.y };
@@ -241,6 +285,7 @@ function handleWorkspaceMouseDown(e) {
   // Click on empty space - deselect
   if (e.button === 0 && !hitResult) {
     scene.clearSelection();
+    state.selectedControlPointIndex = -1;
     updateHierarchy();
     updateInspector();
     updateGizmoButtons();
@@ -291,6 +336,9 @@ function handleWorkspaceMouseMove(e) {
     if (pt) {
       pt.x = newX;
       pt.y = newY;
+      
+      // Note: We don't auto-update center pivot during drag to avoid feedback loops
+      // The pivot only recenters when explicitly switching to center mode
     }
     
     renderScene();
@@ -352,6 +400,7 @@ function handleWorkspaceMouseUp(e) {
   if (state.isDraggingControlPoint) {
     state.isDraggingControlPoint = false;
     state.dragControlPointIndex = -1;
+    // Keep selectedControlPointIndex for gizmo display
   }
   
   if (state.isPanning) {
@@ -367,32 +416,75 @@ function handleGizmoDrag(e) {
   const dx = (e.clientX - state.dragStart.x) / state.zoom;
   const dy = (e.clientY - state.dragStart.y) / state.zoom;
   
+  // Check if we're dragging a control point's gizmo
+  const hasControlPoints = (el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') && el.points;
+  const isControlPointGizmo = hasControlPoints && state.selectedControlPointIndex >= 0 && state.selectedControlPointIndex < el.points.length;
+  
   if (state.gizmoMode === 'translate') {
-    let newX = state.dragElementStart.x;
-    let newY = state.dragElementStart.y;
-    
-    if (state.gizmoAxis === 'x') {
-      newX = state.dragElementStart.x + dx;
-    } else if (state.gizmoAxis === 'y') {
-      newY = state.dragElementStart.y + dy;
-    }
-    
-    // Snap with Ctrl using zoom-based snap scale
-    if (e.ctrlKey) {
-      const snap = getSnapScale(state.zoom);
-      newX = Math.round(newX / snap) * snap;
-      newY = Math.round(newY / snap) * snap;
+    if (isControlPointGizmo) {
+      // Moving a control point via gizmo
+      const pt = el.points[state.selectedControlPointIndex];
+      let newX = state.dragPointStart.x;
+      let newY = state.dragPointStart.y;
+      
+      if (state.gizmoAxis === 'x') {
+        newX = state.dragPointStart.x + dx;
+      } else if (state.gizmoAxis === 'y') {
+        newY = state.dragPointStart.y + dy;
+      } else if (state.gizmoAxis === 'xy') {
+        newX = state.dragPointStart.x + dx;
+        newY = state.dragPointStart.y + dy;
+      }
+      
+      // Snap with Ctrl using zoom-based snap scale
+      const worldPos = el.getWorldPosition();
+      if (e.ctrlKey) {
+        const snap = getSnapScale(state.zoom);
+        const worldX = worldPos.x + newX;
+        const worldY = worldPos.y + newY;
+        newX = Math.round(worldX / snap) * snap - worldPos.x;
+        newY = Math.round(worldY / snap) * snap - worldPos.y;
+      } else {
+        newX = Math.round(newX);
+        newY = Math.round(newY);
+      }
+      
+      pt.x = newX;
+      pt.y = newY;
+      
+      // Note: We don't auto-update center pivot during drag to avoid feedback loops
+      // The pivot only recenters when explicitly switching to center mode
     } else {
-      newX = Math.round(newX);
-      newY = Math.round(newY);
-    }
-    
-    // Convert to local position
-    if (el.parent) {
-      const parentPos = el.parent.getWorldPosition();
-      el.setPosition(newX - parentPos.x, newY - parentPos.y);
-    } else {
-      el.setPosition(newX, newY);
+      // Moving element via gizmo
+      let newX = state.dragElementStart.x;
+      let newY = state.dragElementStart.y;
+      
+      if (state.gizmoAxis === 'x') {
+        newX = state.dragElementStart.x + dx;
+      } else if (state.gizmoAxis === 'y') {
+        newY = state.dragElementStart.y + dy;
+      } else if (state.gizmoAxis === 'xy') {
+        newX = state.dragElementStart.x + dx;
+        newY = state.dragElementStart.y + dy;
+      }
+      
+      // Snap with Ctrl using zoom-based snap scale
+      if (e.ctrlKey) {
+        const snap = getSnapScale(state.zoom);
+        newX = Math.round(newX / snap) * snap;
+        newY = Math.round(newY / snap) * snap;
+      } else {
+        newX = Math.round(newX);
+        newY = Math.round(newY);
+      }
+      
+      // Convert to local position
+      if (el.parent) {
+        const parentPos = el.parent.getWorldPosition();
+        el.setPosition(newX - parentPos.x, newY - parentPos.y);
+      } else {
+        el.setPosition(newX, newY);
+      }
     }
   } else if (state.gizmoMode === 'rotate' && state.gizmoAxis === 'ring') {
     // Calculate current angle from element center to mouse

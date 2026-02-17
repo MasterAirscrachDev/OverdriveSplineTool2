@@ -65,16 +65,16 @@ function serializeElement(element) {
     base.lineType = element.lineType;
     base.thickness = element.thickness;
     base.color = element.color;
-    base.pivotPoint = element.pivotPoint;
+    base.pivotMode = element.pivotMode;
     base.points = element.points.map(serializeNode);
   } else if (element.type === 'Transition') {
     base.thickness = element.thickness;
     base.color = element.color;
-    base.pivotPoint = element.pivotPoint;
+    base.pivotMode = element.pivotMode;
     base.points = element.points.map(serializeNode);
   } else if (element.type === 'Path') {
     base.curveType = element.curveType;
-    base.pivotPoint = element.pivotPoint;
+    base.pivotMode = element.pivotMode;
     base.segmentID = element.segmentID;
     base.reversed = element.reversed;
     base.locationsReversed = element.locationsReversed;
@@ -119,21 +119,21 @@ function deserializeElement(data, parent = null) {
       element = new LineElement(data.lineType, data.name);
       element.thickness = data.thickness || 1;
       element.color = data.color || '#000000';
-      element.pivotPoint = data.pivotPoint || 0;
+      element.pivotMode = data.pivotMode || 'start';
       if (data.points) {
         element.points = data.points.map(deserializeNode);
       }
       break;
     case 'Transition':
       element = new TransitionElement(data.name);
-      element.pivotPoint = data.pivotPoint || 0;
+      element.pivotMode = data.pivotMode || 'start';
       if (data.points) {
         element.points = data.points.map(deserializeNode);
       }
       break;
     case 'Path':
       element = new PathElement(data.curveType, data.name);
-      element.pivotPoint = data.pivotPoint || 0;
+      element.pivotMode = data.pivotMode || 'start';
       element.segmentID = data.segmentID || 0;
       element.reversed = data.reversed || false;
       element.locationsReversed = data.locationsReversed || false;
@@ -388,6 +388,12 @@ function instantiatePrefab(prefab) {
   const element = deserializeElement(dataClone);
   element.name = prefab.name + ' (copy)';
   
+  // Position at camera center
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
   // Add to scene
   history.saveState('instantiate prefab');
   scene.addElement(element);
@@ -410,8 +416,11 @@ function deletePrefab(prefabId) {
 }
 
 function updatePrefabsGrid() {
-  const grid = dom.prefabsTab.querySelector('.resource-grid');
-  if (!grid) return;
+  const grid = dom.prefabsTab?.querySelector('.resource-grid');
+  if (!grid) {
+    console.error('Could not find .resource-grid in prefabs tab!');
+    return;
+  }
   
   if (prefabs.length === 0) {
     grid.innerHTML = '<div class="resource-empty">No prefabs available. Drag elements from hierarchy to save.</div>';
@@ -550,6 +559,10 @@ function updateTemplatesGrid() {
 function setupResourceDropZones() {
   // Templates tab drop zone for files
   const templatesGrid = dom.templatesTab;
+  if (!templatesGrid) {
+    console.error('Templates tab not found!');
+    return;
+  }
   
   templatesGrid.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -575,7 +588,11 @@ function setupResourceDropZones() {
   
   // Prefabs tab drop zone for hierarchy elements
   const prefabsGrid = dom.prefabsTab;
-  
+  if (!prefabsGrid) {
+    console.error('Prefabs tab not found!');
+    return;
+  }
+
   prefabsGrid.addEventListener('dragover', (e) => {
     // Only accept hierarchy drag
     if (state.hierarchyDragElement) {
@@ -593,11 +610,11 @@ function setupResourceDropZones() {
   
   prefabsGrid.addEventListener('drop', (e) => {
     e.preventDefault();
+    e.stopPropagation(); // Prevent bubbling to resource browser
     prefabsGrid.classList.remove('drop-active');
     
     if (state.hierarchyDragElement) {
       savePrefab(state.hierarchyDragElement);
-      // Switch to prefabs tab to show the new prefab
       switchTab('prefabs');
     }
   });
@@ -610,6 +627,8 @@ function setupResourceDropZones() {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
         prefabsTabBtn.classList.add('drop-highlight');
+        // Auto-switch to prefabs tab when hovering
+        switchTab('prefabs');
       }
     });
     
@@ -619,8 +638,31 @@ function setupResourceDropZones() {
     
     prefabsTabBtn.addEventListener('drop', (e) => {
       e.preventDefault();
+      e.stopPropagation(); // Prevent bubbling to resource browser
       prefabsTabBtn.classList.remove('drop-highlight');
       
+      if (state.hierarchyDragElement) {
+        savePrefab(state.hierarchyDragElement);
+        switchTab('prefabs');
+      }
+    });
+  }
+  
+  // Also handle drop on the entire resource browser when dragging hierarchy elements
+  const resourceBrowser = dom.resourceBrowser;
+  if (resourceBrowser) {
+    resourceBrowser.addEventListener('dragover', (e) => {
+      if (state.hierarchyDragElement) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        // Switch to prefabs tab when dragging over resource browser
+        switchTab('prefabs');
+      }
+    });
+    
+    resourceBrowser.addEventListener('drop', (e) => {
+      e.preventDefault();
+      // This is a fallback - only create prefab if it wasn't handled by a child element
       if (state.hierarchyDragElement) {
         savePrefab(state.hierarchyDragElement);
         switchTab('prefabs');

@@ -135,10 +135,86 @@ class LineElement extends Element {
     this.lineType = lineType; // 'linear', 'bezier', 'quadratic'
     this.thickness = 1; // mm
     this.color = '#000000';
-    this.pivotPoint = 0; // Which control point acts as pivot
+    this.pivotMode = 'center'; // 'start', 'center', 'end'
     
     // Control points (relative to pivot)
     this.points = this.createDefaultPoints(lineType);
+  }
+  
+  // Get the index of the pivot point based on pivotMode
+  getPivotPointIndex() {
+    switch (this.pivotMode) {
+      case 'start': return 0;
+      case 'end': return this.points.length - 1;
+      case 'center': return -1; // Center has no specific point index
+      default: return 0;
+    }
+  }
+  
+  // Set pivot mode and update positions to maintain world geometry
+  setPivotMode(newMode) {
+    if (this.pivotMode === newMode) return;
+    if (this.points.length < 2) {
+      this.pivotMode = newMode;
+      return;
+    }
+    
+    // Calculate new pivot position based on mode
+    let newPivotLocalX, newPivotLocalY;
+    switch (newMode) {
+      case 'start':
+        newPivotLocalX = this.points[0].x;
+        newPivotLocalY = this.points[0].y;
+        break;
+      case 'end':
+        newPivotLocalX = this.points[this.points.length - 1].x;
+        newPivotLocalY = this.points[this.points.length - 1].y;
+        break;
+      case 'center':
+      default:
+        const startPt = this.points[0];
+        const endPt = this.points[this.points.length - 1];
+        newPivotLocalX = (startPt.x + endPt.x) / 2;
+        newPivotLocalY = (startPt.y + endPt.y) / 2;
+        break;
+    }
+    
+    // Offset all points so the new pivot becomes (0,0)
+    for (const pt of this.points) {
+      pt.x -= newPivotLocalX;
+      pt.y -= newPivotLocalY;
+    }
+    
+    // Move pivot position to compensate (keep world geometry)
+    this.pivot.x += newPivotLocalX;
+    this.pivot.y += newPivotLocalY;
+    
+    this.pivotMode = newMode;
+  }
+  
+  // Update center pivot position to be between start and end (legacy support)
+  updateCenterPivot() {
+    if (this.pivotMode !== 'center' || this.points.length < 2) return;
+    
+    const startPt = this.points[0];
+    const endPt = this.points[this.points.length - 1];
+    
+    // Calculate center between start and end
+    const centerX = (startPt.x + endPt.x) / 2;
+    const centerY = (startPt.y + endPt.y) / 2;
+    
+    // Offset all points so center becomes 0,0
+    const offsetX = centerX;
+    const offsetY = centerY;
+    
+    for (const pt of this.points) {
+      pt.x -= offsetX;
+      pt.y -= offsetY;
+    }
+    
+    // Move pivot by the offset to keep world position
+    this.pivot.x += offsetX;
+    this.pivot.y += offsetY;
   }
   
   createDefaultPoints(lineType) {
@@ -280,13 +356,84 @@ class TransitionElement extends Element {
     super('Transition', name);
     this.thickness = 10; // Always 10mm
     this.color = '#000000'; // Always black
-    this.pivotPoint = 0; // Which point acts as pivot (0 = start, 1 = end)
+    this.pivotMode = 'center'; // 'start', 'center', 'end'
     
     // Always 2 points (linear)
     this.points = [
       new Node(0, 0),
       new Node(100, 0)
     ];
+  }
+  
+  // Get the index of the pivot point based on pivotMode
+  getPivotPointIndex() {
+    switch (this.pivotMode) {
+      case 'start': return 0;
+      case 'end': return 1;
+      case 'center': return -1; // Center has no specific point index
+      default: return 0;
+    }
+  }
+  
+  // Set pivot mode and update positions to maintain world geometry
+  setPivotMode(newMode) {
+    if (this.pivotMode === newMode) return;
+    if (this.points.length < 2) {
+      this.pivotMode = newMode;
+      return;
+    }
+    
+    // Calculate new pivot position based on mode
+    let newPivotLocalX, newPivotLocalY;
+    switch (newMode) {
+      case 'start':
+        newPivotLocalX = this.points[0].x;
+        newPivotLocalY = this.points[0].y;
+        break;
+      case 'end':
+        newPivotLocalX = this.points[1].x;
+        newPivotLocalY = this.points[1].y;
+        break;
+      case 'center':
+      default:
+        newPivotLocalX = (this.points[0].x + this.points[1].x) / 2;
+        newPivotLocalY = (this.points[0].y + this.points[1].y) / 2;
+        break;
+    }
+    
+    // Offset all points so the new pivot becomes (0,0)
+    for (const pt of this.points) {
+      pt.x -= newPivotLocalX;
+      pt.y -= newPivotLocalY;
+    }
+    
+    // Move pivot position to compensate (keep world geometry)
+    this.pivot.x += newPivotLocalX;
+    this.pivot.y += newPivotLocalY;
+    
+    this.pivotMode = newMode;
+  }
+  
+  // Update center pivot position to be between start and end
+  updateCenterPivot() {
+    if (this.pivotMode !== 'center' || this.points.length < 2) return;
+    
+    const startPt = this.points[0];
+    const endPt = this.points[1];
+    
+    // Calculate center between start and end
+    const centerX = (startPt.x + endPt.x) / 2;
+    const centerY = (startPt.y + endPt.y) / 2;
+    
+    // Offset all points so center becomes 0,0
+    for (const pt of this.points) {
+      pt.x -= centerX;
+      pt.y -= centerY;
+    }
+    
+    // Move pivot by the offset to keep world position
+    this.pivot.x += centerX;
+    this.pivot.y += centerY;
   }
   
   // Get SVG path data
@@ -331,7 +478,7 @@ class PathElement extends Element {
   constructor(curveType = 'bezier', name = null) {
     super('Path', name);
     this.curveType = curveType; // 'linear', 'bezier', 'quadratic'
-    this.pivotPoint = 0; // Which control point acts as pivot
+    this.pivotMode = 'center'; // 'start', 'center', 'end'
     
     // Track encoding properties
     this.segmentID = 0; // 0-127, 7-bit binary encoding
@@ -349,6 +496,79 @@ class PathElement extends Element {
     
     // Control points (relative to pivot)
     this.points = this.createDefaultPoints(curveType);
+  }
+  
+  // Get the index of the pivot point based on pivotMode
+  getPivotPointIndex() {
+    switch (this.pivotMode) {
+      case 'start': return 0;
+      case 'end': return this.points.length - 1;
+      case 'center': return -1; // Center has no specific point index
+      default: return 0;
+    }
+  }
+  
+  // Set pivot mode and update positions to maintain world geometry
+  setPivotMode(newMode) {
+    if (this.pivotMode === newMode) return;
+    if (this.points.length < 2) {
+      this.pivotMode = newMode;
+      return;
+    }
+    
+    // Calculate new pivot position based on mode
+    let newPivotLocalX, newPivotLocalY;
+    switch (newMode) {
+      case 'start':
+        newPivotLocalX = this.points[0].x;
+        newPivotLocalY = this.points[0].y;
+        break;
+      case 'end':
+        newPivotLocalX = this.points[this.points.length - 1].x;
+        newPivotLocalY = this.points[this.points.length - 1].y;
+        break;
+      case 'center':
+      default:
+        const startPt = this.points[0];
+        const endPt = this.points[this.points.length - 1];
+        newPivotLocalX = (startPt.x + endPt.x) / 2;
+        newPivotLocalY = (startPt.y + endPt.y) / 2;
+        break;
+    }
+    
+    // Offset all points so the new pivot becomes (0,0)
+    for (const pt of this.points) {
+      pt.x -= newPivotLocalX;
+      pt.y -= newPivotLocalY;
+    }
+    
+    // Move pivot position to compensate (keep world geometry)
+    this.pivot.x += newPivotLocalX;
+    this.pivot.y += newPivotLocalY;
+    
+    this.pivotMode = newMode;
+  }
+  
+  // Update center pivot position to be between start and end
+  updateCenterPivot() {
+    if (this.pivotMode !== 'center' || this.points.length < 2) return;
+    
+    const startPt = this.points[0];
+    const endPt = this.points[this.points.length - 1];
+    
+    // Calculate center between start and end
+    const centerX = (startPt.x + endPt.x) / 2;
+    const centerY = (startPt.y + endPt.y) / 2;
+    
+    // Offset all points so center becomes 0,0
+    for (const pt of this.points) {
+      pt.x -= centerX;
+      pt.y -= centerY;
+    }
+    
+    // Move pivot by the offset to keep world position
+    this.pivot.x += centerX;
+    this.pivot.y += centerY;
   }
   
   createDefaultPoints(curveType) {
@@ -730,16 +950,16 @@ const history = {
         base.lineType = el.lineType;
         base.thickness = el.thickness;
         base.color = el.color;
-        base.pivotPoint = el.pivotPoint;
+        base.pivotMode = el.pivotMode;
         base.points = el.points.map(serializeNode);
       } else if (el.type === 'Transition') {
         base.thickness = el.thickness;
         base.color = el.color;
-        base.pivotPoint = el.pivotPoint;
+        base.pivotMode = el.pivotMode;
         base.points = el.points.map(serializeNode);
       } else if (el.type === 'Path') {
         base.curveType = el.curveType;
-        base.pivotPoint = el.pivotPoint;
+        base.pivotMode = el.pivotMode;
         base.segmentID = el.segmentID;
         base.reversed = el.reversed;
         base.locationsReversed = el.locationsReversed;
@@ -781,21 +1001,21 @@ const history = {
           el = new LineElement(data.lineType);
           el.thickness = data.thickness || 1;
           el.color = data.color || '#000000';
-          el.pivotPoint = data.pivotPoint || 0;
+          el.pivotMode = data.pivotMode || 'start';
           if (data.points) {
             el.points = data.points.map(deserializeNode);
           }
           break;
         case 'Transition':
           el = new TransitionElement();
-          el.pivotPoint = data.pivotPoint || 0;
+          el.pivotMode = data.pivotMode || 'start';
           if (data.points) {
             el.points = data.points.map(deserializeNode);
           }
           break;
         case 'Path':
           el = new PathElement(data.curveType);
-          el.pivotPoint = data.pivotPoint || 0;
+          el.pivotMode = data.pivotMode || 'start';
           el.segmentID = data.segmentID || 0;
           el.reversed = data.reversed || false;
           el.locationsReversed = data.locationsReversed || false;
@@ -872,6 +1092,9 @@ const state = {
   isDraggingControlPoint: false,
   dragControlPointIndex: -1,
   dragPointStart: { x: 0, y: 0 },
+  
+  // Selected control point (for showing gizmo on it)
+  selectedControlPointIndex: -1,
   
   // Gizmo
   gizmoMode: 'translate', // 'translate', 'rotate', 'scale'

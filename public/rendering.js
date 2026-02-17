@@ -287,7 +287,7 @@ function renderLineElement(group, element, isSelected) {
     for (let i = 0; i < worldPoints.length; i++) {
       const pt = worldPoints[i];
       const isEndpoint = (i === 0 || i === worldPoints.length - 1);
-      const isPivot = i === element.pivotPoint;
+      const isPivot = i === element.getPivotPointIndex();
       
       // Control point circle
       const circle = createSVGElement('circle', {
@@ -301,14 +301,46 @@ function renderLineElement(group, element, isSelected) {
       circle.style.cursor = 'pointer';
       group.appendChild(circle);
     }
+    
+    // Draw pivot node at element's world position (for center mode)
+    if (element.pivotMode === 'center') {
+      const pivotPos = element.getWorldPosition();
+      
+      // Pivot ring
+      const pivotRing = createSVGElement('circle', {
+        cx: pivotPos.x,
+        cy: pivotPos.y,
+        r: nodeRadius * 0.8,
+        fill: 'none',
+        stroke: isSelected ? '#ff6600' : '#3399ff',
+        'stroke-width': 2 / state.zoom
+      });
+      group.appendChild(pivotRing);
+      
+      // Pivot center dot
+      const pivotDot = createSVGElement('circle', {
+        cx: pivotPos.x,
+        cy: pivotPos.y,
+        r: nodeRadius * 0.3,
+        fill: isSelected ? '#ff6600' : '#3399ff'
+      });
+      group.appendChild(pivotDot);
+    }
   }
   
   // Label near pivot point
-  const pivotPt = worldPoints[element.pivotPoint] || worldPoints[0];
+  const pivotIdx = element.getPivotPointIndex();
+  let labelPos;
+  if (pivotIdx >= 0) {
+    labelPos = worldPoints[pivotIdx];
+  } else {
+    // Center mode - use element's world position
+    labelPos = element.getWorldPosition();
+  }
   if (isSelected || state.zoom > 0.5) {
     const label = createSVGElement('text', {
-      x: pivotPt.x,
-      y: pivotPt.y - nodeRadius - 5 / state.zoom,
+      x: labelPos.x,
+      y: labelPos.y - nodeRadius - 5 / state.zoom,
       'text-anchor': 'middle',
       'font-size': 12 / state.zoom,
       'font-family': 'sans-serif',
@@ -343,7 +375,7 @@ function renderTransitionElement(group, element, isSelected) {
   if (!element.locked) {
     for (let i = 0; i < worldPoints.length; i++) {
       const pt = worldPoints[i];
-      const isPivot = i === element.pivotPoint;
+      const isPivot = i === element.getPivotPointIndex();
       
       const circle = createSVGElement('circle', {
         cx: pt.x,
@@ -356,14 +388,46 @@ function renderTransitionElement(group, element, isSelected) {
       circle.style.cursor = 'pointer';
       group.appendChild(circle);
     }
+    
+    // Draw pivot node at element's world position (for center mode)
+    if (element.pivotMode === 'center') {
+      const pivotPos = element.getWorldPosition();
+      
+      // Pivot ring
+      const pivotRing = createSVGElement('circle', {
+        cx: pivotPos.x,
+        cy: pivotPos.y,
+        r: nodeRadius * 0.8,
+        fill: 'none',
+        stroke: isSelected ? '#ff6600' : '#3399ff',
+        'stroke-width': 2 / state.zoom
+      });
+      group.appendChild(pivotRing);
+      
+      // Pivot center dot
+      const pivotDot = createSVGElement('circle', {
+        cx: pivotPos.x,
+        cy: pivotPos.y,
+        r: nodeRadius * 0.3,
+        fill: isSelected ? '#ff6600' : '#3399ff'
+      });
+      group.appendChild(pivotDot);
+    }
   }
   
-  // Label
-  const pivotPt = worldPoints[element.pivotPoint] || worldPoints[0];
+  // Label near pivot point
+  const pivotIdx = element.getPivotPointIndex();
+  let labelPos;
+  if (pivotIdx >= 0) {
+    labelPos = worldPoints[pivotIdx];
+  } else {
+    // Center mode - use element's world position
+    labelPos = element.getWorldPosition();
+  }
   if (isSelected || state.zoom > 0.5) {
     const label = createSVGElement('text', {
-      x: pivotPt.x,
-      y: pivotPt.y - nodeRadius - 5 / state.zoom,
+      x: labelPos.x,
+      y: labelPos.y - nodeRadius - 5 / state.zoom,
       'text-anchor': 'middle',
       'font-size': 12 / state.zoom,
       'font-family': 'sans-serif',
@@ -479,7 +543,7 @@ function renderPathElement(group, element, isSelected) {
     for (let i = 0; i < worldPoints.length; i++) {
       const pt = worldPoints[i];
       const isEndpoint = (i === 0 || i === worldPoints.length - 1);
-      const isPivot = i === element.pivotPoint;
+      const isPivot = i === element.getPivotPointIndex();
       
       const circle = createSVGElement('circle', {
         cx: pt.x,
@@ -495,11 +559,18 @@ function renderPathElement(group, element, isSelected) {
   }
   
   // Label with segment ID
-  const pivotPt = worldPoints[element.pivotPoint] || worldPoints[0];
+  const pivotIdx = element.getPivotPointIndex();
+  let labelPos;
+  if (pivotIdx >= 0) {
+    labelPos = worldPoints[pivotIdx];
+  } else {
+    // Center mode - use element's world position
+    labelPos = element.getWorldPosition();
+  }
   if (isSelected || state.zoom > 0.5) {
     const label = createSVGElement('text', {
-      x: pivotPt.x,
-      y: pivotPt.y - nodeRadius - 5 / state.zoom,
+      x: labelPos.x,
+      y: labelPos.y - nodeRadius - 5 / state.zoom,
       'text-anchor': 'middle',
       'font-size': 12 / state.zoom,
       'font-family': 'sans-serif',
@@ -515,7 +586,19 @@ function renderPathElement(group, element, isSelected) {
 // Gizmo Rendering
 // ============================================
 function renderGizmo(element) {
-  const pos = element.getWorldPosition();
+  // Determine gizmo position - either on selected control point or element pivot
+  let pos;
+  const hasControlPoints = (element.type === 'Line' || element.type === 'Transition' || element.type === 'Path') && element.points;
+  
+  if (hasControlPoints && state.selectedControlPointIndex >= 0 && state.selectedControlPointIndex < element.points.length) {
+    // Show gizmo on selected control point
+    const worldPoints = element.getWorldPoints();
+    pos = { x: worldPoints[state.selectedControlPointIndex].x, y: worldPoints[state.selectedControlPointIndex].y };
+  } else {
+    // Show gizmo on element pivot
+    pos = element.getWorldPosition();
+  }
+  
   const arrowLength = CONSTANTS.GIZMO_ARROW_LENGTH / state.zoom;
   const arrowHead = CONSTANTS.GIZMO_ARROW_HEAD / state.zoom;
   const strokeWidth = 3 / state.zoom;
@@ -540,6 +623,7 @@ function renderGizmo(element) {
 function renderTranslateGizmo(group, pos, arrowLength, arrowHead, strokeWidth, dimmed = false) {
   const xColor = dimmed ? '#aa6666' : '#dd3333';
   const yColor = dimmed ? '#66aa66' : '#33aa33';
+  const centerColor = dimmed ? '#888888' : '#ffaa00';
   
   // X axis arrow
   const xLine = createSVGElement('line', {
@@ -576,6 +660,20 @@ function renderTranslateGizmo(group, pos, arrowLength, arrowHead, strokeWidth, d
     'data-gizmo-axis': 'y'
   });
   group.appendChild(yHead);
+  
+  // Free drag center square (rendered last to be on top)
+  const centerSize = arrowHead * 1.2;
+  const centerHandle = createSVGElement('rect', {
+    x: pos.x - centerSize / 2,
+    y: pos.y - centerSize / 2,
+    width: centerSize,
+    height: centerSize,
+    fill: centerColor,
+    stroke: '#ffffff',
+    'stroke-width': 2 / state.zoom,
+    'data-gizmo-axis': 'xy'
+  });
+  group.appendChild(centerHandle);
 }
 
 function renderRotateGizmo(group, pos, arrowLength, arrowHead, strokeWidth) {
@@ -806,7 +904,7 @@ function renderHierarchyItem(element, container, depth) {
   // Drag events for parenting
   item.addEventListener('dragstart', (e) => {
     state.hierarchyDragElement = element;
-    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.effectAllowed = 'copyMove';
     item.classList.add('dragging');
   });
   
@@ -814,7 +912,7 @@ function renderHierarchyItem(element, container, depth) {
     // Delay clearing so drop events on other elements fire first
     setTimeout(() => {
       state.hierarchyDragElement = null;
-    }, 0);
+    }, 100);
     item.classList.remove('dragging');
     clearHierarchyDropIndicators();
   });
@@ -1032,9 +1130,11 @@ function updateInspector() {
   
   if (el.type === 'Line') {
     const arcLength = el.getArcLength();
-    const pivotOptions = el.points.map((pt, i) => 
-      `<option value="${i}" ${el.pivotPoint === i ? 'selected' : ''}>Point ${i + 1}${i === 0 ? ' (Start)' : i === el.points.length - 1 ? ' (End)' : ''}</option>`
-    ).join('');
+    const pivotOptions = `
+      <option value="start" ${el.pivotMode === 'start' ? 'selected' : ''}>Start</option>
+      <option value="center" ${el.pivotMode === 'center' ? 'selected' : ''}>Center</option>
+      <option value="end" ${el.pivotMode === 'end' ? 'selected' : ''}>End</option>
+    `;
     
     typeSection = `
     <div class="inspector-group">
@@ -1052,7 +1152,7 @@ function updateInspector() {
       </div>
       
       <div class="inspector-row">
-        <span class="inspector-label">Pivot</span>
+        <span class="inspector-label">Pivot Mode</span>
         <div class="inspector-value">
           <select id="inspector-pivot">${pivotOptions}</select>
         </div>
@@ -1098,16 +1198,18 @@ function updateInspector() {
     </div>`;
   } else if (el.type === 'Transition') {
     const length = el.getLength();
-    const pivotOptions = el.points.map((pt, i) => 
-      `<option value="${i}" ${el.pivotPoint === i ? 'selected' : ''}>${i === 0 ? 'Start' : 'End'}</option>`
-    ).join('');
+    const pivotOptions = `
+      <option value="start" ${el.pivotMode === 'start' ? 'selected' : ''}>Start</option>
+      <option value="center" ${el.pivotMode === 'center' ? 'selected' : ''}>Center</option>
+      <option value="end" ${el.pivotMode === 'end' ? 'selected' : ''}>End</option>
+    `;
     
     typeSection = `
     <div class="inspector-group">
       <div class="inspector-group-header">Transition Properties</div>
       
       <div class="inspector-row">
-        <span class="inspector-label">Pivot</span>
+        <span class="inspector-label">Pivot Mode</span>
         <div class="inspector-value">
           <select id="inspector-pivot">${pivotOptions}</select>
         </div>
@@ -1150,9 +1252,11 @@ function updateInspector() {
   } else if (el.type === 'Path') {
     const arcLength = el.getArcLength();
     const maxLocations = el.getMaxLocations();
-    const pivotOptions = el.points.map((pt, i) => 
-      `<option value="${i}" ${el.pivotPoint === i ? 'selected' : ''}>Point ${i + 1}${i === 0 ? ' (Start)' : i === el.points.length - 1 ? ' (End)' : ''}</option>`
-    ).join('');
+    const pivotOptions = `
+      <option value="start" ${el.pivotMode === 'start' ? 'selected' : ''}>Start</option>
+      <option value="center" ${el.pivotMode === 'center' ? 'selected' : ''}>Center</option>
+      <option value="end" ${el.pivotMode === 'end' ? 'selected' : ''}>End</option>
+    `;
     
     typeSection = `
     <div class="inspector-group">
@@ -1177,7 +1281,7 @@ function updateInspector() {
       </div>
       
       <div class="inspector-row">
-        <span class="inspector-label">Pivot</span>
+        <span class="inspector-label">Pivot Mode</span>
         <div class="inspector-value">
           <select id="inspector-pivot">${pivotOptions}</select>
         </div>
@@ -1447,8 +1551,17 @@ function updateInspector() {
   
   // Pivot dropdown (for Line, Transition, Path)
   document.getElementById('inspector-pivot')?.addEventListener('change', (e) => {
-    el.pivotPoint = parseInt(e.target.value);
+    const newPivotMode = e.target.value;
+    
+    // Use setPivotMode if available (properly updates positions)
+    if (el.setPivotMode) {
+      el.setPivotMode(newPivotMode);
+    } else {
+      el.pivotMode = newPivotMode;
+    }
+    
     renderScene();
+    updateInspector();
   });
   
   // Event listeners - Line specific
