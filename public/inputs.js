@@ -304,6 +304,10 @@ function setupAddMenu() {
     createLineElement('quadratic');
   });
   
+  document.getElementById('add-dot')?.addEventListener('click', () => {
+    createLineElement('dot');
+  });
+  
   document.getElementById('add-transition')?.addEventListener('click', () => {
     createTransitionElement();
   });

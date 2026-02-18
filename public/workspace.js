@@ -139,10 +139,14 @@ class EmptyElement extends Element {
 class LineElement extends Element {
   constructor(lineType = 'linear', name = null) {
     super('Line', name);
-    this.lineType = lineType; // 'linear', 'bezier', 'quadratic'
+    this.lineType = lineType; // 'linear', 'bezier', 'quadratic', 'dot'
     this.thickness = 1; // mm
-    this.color = '#000000';
+    this.color = lineType === 'dot' ? '#00ffff' : '#000000'; // cyan for dot, black otherwise
     this.pivotMode = 'center'; // 'start', 'center', 'end'
+    
+    // Dot line specific properties
+    this.dashLength = 1; // mm (default 1mm dash)
+    this.spaceLength = 8; // mm (default 8mm space)
     
     // Control points (relative to pivot)
     this.points = this.createDefaultPoints(lineType);
@@ -256,6 +260,7 @@ class LineElement extends Element {
           new Node(0, 50),
           new Node(50, 0)
         ];
+      case 'dot': // dot is linear with 2 points
       default: // linear
         return [
           new Node(-50, 0),
@@ -275,6 +280,9 @@ class LineElement extends Element {
     }));
     
     if (this.lineType === 'linear' && p.length >= 2) {
+      return `M ${p[0].x} ${p[0].y} L ${p[1].x} ${p[1].y}`;
+    } else if (this.lineType === 'dot' && p.length >= 2) {
+      // Dot line uses same path data as linear
       return `M ${p[0].x} ${p[0].y} L ${p[1].x} ${p[1].y}`;
     } else if (this.lineType === 'bezier' && p.length >= 4) {
       return `M ${p[0].x} ${p[0].y} C ${p[1].x} ${p[1].y}, ${p[2].x} ${p[2].y}, ${p[3].x} ${p[3].y}`;

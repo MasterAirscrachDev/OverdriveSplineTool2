@@ -66,6 +66,8 @@ function serializeElement(element) {
     base.thickness = element.thickness;
     base.color = element.color;
     base.pivotMode = element.pivotMode;
+    base.dashLength = element.dashLength;
+    base.spaceLength = element.spaceLength;
     base.points = element.points.map(serializeNode);
   } else if (element.type === 'Transition') {
     base.thickness = element.thickness;
@@ -118,8 +120,10 @@ function deserializeElement(data, parent = null) {
     case 'Line':
       element = new LineElement(data.lineType, data.name);
       element.thickness = data.thickness || 1;
-      element.color = data.color || '#000000';
+      element.color = data.color || (data.lineType === 'dot' ? '#00ffff' : '#000000');
       element.pivotMode = data.pivotMode || 'start';
+      element.dashLength = data.dashLength !== undefined ? data.dashLength : 1;
+      element.spaceLength = data.spaceLength !== undefined ? data.spaceLength : 8;
       if (data.points) {
         element.points = data.points.map(deserializeNode);
       }
@@ -728,9 +732,13 @@ async function exportAsPDF() {
     return;
   }
   
+  // Calculate paper size first to include in default filename
+  const paperInfo = calculateSmallestASize(state.exportArea.width, state.exportArea.height);
+  const paperSuffix = paperInfo.name.replace(/[^A-Za-z0-9]/g, ''); // Clean name for filename
+  
   const result = await window.electronAPI.showSaveDialog({
     title: 'Export as PDF',
-    defaultPath: 'track-export.pdf',
+    defaultPath: `track-export-${paperSuffix}.pdf`,
     filters: [
       { name: 'PDF Files', extensions: ['pdf'] }
     ]
@@ -738,7 +746,6 @@ async function exportAsPDF() {
   
   if (!result.canceled && result.filePath) {
     const svgContent = generateExportSVG();
-    const paperInfo = calculateSmallestASize(state.exportArea.width, state.exportArea.height);
     
     // Debug output
     console.log('Export PDF - Export Area:', state.exportArea);
@@ -824,7 +831,13 @@ function generateLineSVG(element, indent) {
   const pathData = element.getPathData();
   if (!pathData) return '';
   
-  return `${indent}<path d="${pathData}" stroke="${element.color}" stroke-width="${element.thickness}" fill="none" stroke-linecap="round"/>\n`;
+  // Dot lines have a dash pattern with rectangular dots (butt linecap)
+  if (element.lineType === 'dot') {
+    const dashArray = `${element.dashLength},${element.spaceLength}`;
+    return `${indent}<path d="${pathData}" stroke="${element.color}" stroke-width="${element.thickness}" fill="none" stroke-linecap="butt" stroke-dasharray="${dashArray}"/>\n`;
+  }
+  
+  return `${indent}<path d="${pathData}" stroke="${element.color}" stroke-width="${element.thickness}" fill="none" stroke-linecap="butt"/>\n`;
 }
 
 function generateTransitionSVG(element, indent) {

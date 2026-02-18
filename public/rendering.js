@@ -233,13 +233,22 @@ function renderLineElement(group, element, isSelected) {
   
   // Draw the path
   if (pathData) {
-    const path = createSVGElement('path', {
+    // All line elements use real mm dimensions (not scaled with zoom)
+    const isDot = element.lineType === 'dot';
+    const pathAttrs = {
       d: pathData,
       fill: 'none',
       stroke: isSelected ? '#ff6600' : element.color,
-      'stroke-width': element.thickness / state.zoom,
-      'stroke-linecap': 'round'
-    });
+      'stroke-width': element.thickness, // Real mm scale
+      'stroke-linecap': 'butt' // Flat ends for all lines
+    };
+    
+    // Add dash pattern for dot lines (real mm size)
+    if (isDot) {
+      pathAttrs['stroke-dasharray'] = `${element.dashLength},${element.spaceLength}`;
+    }
+    
+    const path = createSVGElement('path', pathAttrs);
     group.appendChild(path);
   }
   
@@ -1222,6 +1231,7 @@ function updateInspector() {
             <option value="linear" ${el.lineType === 'linear' ? 'selected' : ''}>Linear</option>
             <option value="bezier" ${el.lineType === 'bezier' ? 'selected' : ''}>Bezier</option>
             <option value="quadratic" ${el.lineType === 'quadratic' ? 'selected' : ''}>Quadratic</option>
+            <option value="dot" ${el.lineType === 'dot' ? 'selected' : ''}>Dot</option>
           </select>
         </div>
       </div>
@@ -1246,6 +1256,22 @@ function updateInspector() {
           <input type="color" id="inspector-color" value="${el.color}">
         </div>
       </div>
+      
+      ${el.lineType === 'dot' ? `
+      <div class="inspector-row">
+        <span class="inspector-label">Dash Length</span>
+        <div class="inspector-value">
+          <input type="number" id="inspector-dash-length" value="${el.dashLength}" step="0.5" min="0.1"> mm
+        </div>
+      </div>
+      
+      <div class="inspector-row">
+        <span class="inspector-label">Space Length</span>
+        <div class="inspector-value">
+          <input type="number" id="inspector-space-length" value="${el.spaceLength}" step="0.5" min="0.1"> mm
+        </div>
+      </div>
+      ` : ''}
       
       <div class="inspector-row">
         <span class="inspector-label">Arc Length</span>
@@ -1644,9 +1670,18 @@ function updateInspector() {
     document.getElementById('inspector-line-type')?.addEventListener('change', (e) => {
       history.saveState('change type');
       const newType = e.target.value;
+      const oldType = el.lineType;
       el.lineType = newType;
       el.points = el.createDefaultPoints(newType);
       el.pivotPoint = 0;
+      
+      // Update color when switching to/from dot type
+      if (newType === 'dot' && oldType !== 'dot') {
+        el.color = '#00ffff'; // cyan for dot
+      } else if (newType !== 'dot' && oldType === 'dot') {
+        el.color = '#000000'; // black for non-dot
+      }
+      
       renderScene();
       updateInspector();
       updateHierarchy();
@@ -1659,6 +1694,16 @@ function updateInspector() {
     
     document.getElementById('inspector-color')?.addEventListener('change', (e) => {
       el.color = e.target.value;
+      renderScene();
+    });
+    
+    document.getElementById('inspector-dash-length')?.addEventListener('change', (e) => {
+      el.dashLength = Math.max(0.1, parseFloat(e.target.value) || 1);
+      renderScene();
+    });
+    
+    document.getElementById('inspector-space-length')?.addEventListener('change', (e) => {
+      el.spaceLength = Math.max(0.1, parseFloat(e.target.value) || 8);
       renderScene();
     });
   }
