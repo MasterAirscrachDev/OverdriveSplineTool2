@@ -15,14 +15,19 @@ function renderScene() {
     renderElement(el);
   }
   
-  // Render gizmo for selected element
-  if (scene.selectedElement) {
+  // Render gizmo for selected element (only in normal mode)
+  if (scene.selectedElement && !state.exportMode) {
     renderGizmo(scene.selectedElement);
   }
   
   // Render axis guide line when dragging on single axis
   if (state.isDraggingGizmo && scene.selectedElement && (state.gizmoAxis === 'x' || state.gizmoAxis === 'y')) {
     renderAxisGuideLine(scene.selectedElement);
+  }
+  
+  // Render export area in export mode
+  if (state.exportMode) {
+    renderExportArea();
   }
 }
 
@@ -781,6 +786,75 @@ function renderAxisGuideLine(element) {
   });
   
   dom.gizmoLayer.appendChild(guideLine);
+}
+
+// ============================================
+// Export Area Rendering
+// ============================================
+function renderExportArea() {
+  const area = state.exportArea;
+  const handleSize = 8 / state.zoom;
+  
+  // Main export area rectangle
+  const rect = createSVGElement('rect', {
+    x: area.x,
+    y: area.y,
+    width: area.width,
+    height: area.height,
+    class: 'export-area-rect',
+    'stroke-width': 2 / state.zoom
+  });
+  dom.gizmoLayer.appendChild(rect);
+  
+  // Corner and edge resize handles
+  const handles = [
+    { id: 'nw', x: area.x, y: area.y },
+    { id: 'ne', x: area.x + area.width, y: area.y },
+    { id: 'sw', x: area.x, y: area.y + area.height },
+    { id: 'se', x: area.x + area.width, y: area.y + area.height },
+    { id: 'n', x: area.x + area.width / 2, y: area.y },
+    { id: 's', x: area.x + area.width / 2, y: area.y + area.height },
+    { id: 'w', x: area.x, y: area.y + area.height / 2 },
+    { id: 'e', x: area.x + area.width, y: area.y + area.height / 2 }
+  ];
+  
+  for (const h of handles) {
+    const handle = createSVGElement('rect', {
+      x: h.x - handleSize / 2,
+      y: h.y - handleSize / 2,
+      width: handleSize,
+      height: handleSize,
+      class: 'export-area-handle ' + h.id,
+      'data-handle': h.id,
+      'stroke-width': 1 / state.zoom
+    });
+    dom.gizmoLayer.appendChild(handle);
+  }
+  
+  // Dimension labels
+  const fontSize = 12 / state.zoom;
+  const labelOffset = 16 / state.zoom;
+  
+  // Width label (bottom)
+  const widthLabel = createSVGElement('text', {
+    x: area.x + area.width / 2,
+    y: area.y + area.height + labelOffset + fontSize,
+    class: 'export-area-dimension',
+    'font-size': fontSize
+  });
+  widthLabel.textContent = `${Math.round(area.width)} mm`;
+  dom.gizmoLayer.appendChild(widthLabel);
+  
+  // Height label (right side, rotated)
+  const heightLabel = createSVGElement('text', {
+    x: area.x + area.width + labelOffset,
+    y: area.y + area.height / 2,
+    class: 'export-area-dimension',
+    'font-size': fontSize,
+    'dominant-baseline': 'middle'
+  });
+  heightLabel.textContent = `${Math.round(area.height)} mm`;
+  dom.gizmoLayer.appendChild(heightLabel);
 }
 
 // ============================================

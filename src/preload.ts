@@ -33,6 +33,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   showSaveDialog: async (options: any) => {
     return await ipcRenderer.invoke('show-save-dialog', options);
+  },
+  exportPDF: async (options: {
+    filePath: string;
+    svgContent: string;
+    width: number;
+    height: number;
+    paperWidth: number;
+    paperHeight: number;
+    paperName: string;
+  }) => {
+    return await ipcRenderer.invoke('export-pdf', options);
   }
 });
 

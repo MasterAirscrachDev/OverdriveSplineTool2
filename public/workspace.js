@@ -1171,6 +1171,19 @@ const state = {
   viewMode: 'simple',
   overdriveGridEnabled: false,
   
+  // Export area (in world/mm coordinates)
+  exportArea: {
+    x: -200,
+    y: -150,
+    width: 400,
+    height: 300
+  },
+  isDraggingExportArea: false,
+  isResizingExportArea: false,
+  exportResizeHandle: null, // 'nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w'
+  exportDragStart: null,
+  exportAreaStart: null,
+  
   // Hierarchy drag-drop
   hierarchyDragElement: null,
   hierarchyDropTarget: null,

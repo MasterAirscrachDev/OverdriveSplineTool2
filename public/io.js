@@ -696,3 +696,167 @@ function handleTemplateFileDrop(file) {
     console.warn('Unsupported file type:', ext);
   }
 }
+
+// ============================================
+// Export Functions
+// ============================================
+
+async function exportAsSVG() {
+  if (!window.electronAPI) {
+    console.log('Export SVG - Electron API not available');
+    return;
+  }
+  
+  const result = await window.electronAPI.showSaveDialog({
+    title: 'Export as SVG',
+    defaultPath: 'track-export.svg',
+    filters: [
+      { name: 'SVG Files', extensions: ['svg'] }
+    ]
+  });
+  
+  if (!result.canceled && result.filePath) {
+    const svgContent = generateExportSVG();
+    await window.electronAPI.writeFile(result.filePath, svgContent);
+    console.log('SVG exported to:', result.filePath);
+  }
+}
+
+async function exportAsPDF() {
+  if (!window.electronAPI) {
+    console.log('Export PDF - Electron API not available');
+    return;
+  }
+  
+  const result = await window.electronAPI.showSaveDialog({
+    title: 'Export as PDF',
+    defaultPath: 'track-export.pdf',
+    filters: [
+      { name: 'PDF Files', extensions: ['pdf'] }
+    ]
+  });
+  
+  if (!result.canceled && result.filePath) {
+    const svgContent = generateExportSVG();
+    const paperInfo = calculateSmallestASize(state.exportArea.width, state.exportArea.height);
+    
+    // Debug output
+    console.log('Export PDF - Export Area:', state.exportArea);
+    console.log('Export PDF - Paper:', paperInfo);
+    console.log('Export PDF - SVG Content length:', svgContent.length);
+    console.log('Export PDF - SVG Content preview:', svgContent.substring(0, 500));
+    
+    // Request PDF generation from main process
+    const pdfResult = await window.electronAPI.exportPDF({
+      filePath: result.filePath,
+      svgContent: svgContent,
+      width: state.exportArea.width,
+      height: state.exportArea.height,
+      paperWidth: paperInfo.width,
+      paperHeight: paperInfo.height,
+      paperName: paperInfo.name
+    });
+    
+    if (pdfResult && pdfResult.success) {
+      console.log('PDF exported successfully to:', result.filePath);
+    } else {
+      console.error('PDF export failed:', pdfResult?.error);
+    }
+  }
+}
+
+function generateExportSVG() {
+  const area = state.exportArea;
+  
+  // Create a new SVG element with the export area dimensions
+  let svgContent = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" 
+     width="${area.width}mm" 
+     height="${area.height}mm" 
+     viewBox="${area.x} ${area.y} ${area.width} ${area.height}">
+  <style>
+    /* Embedded styles for export */
+    .track-path { fill: none; }
+    .track-fill { stroke: none; }
+  </style>
+  <g id="exported-content">
+`;
+
+  // Render all visible elements within the export area
+  for (const el of scene.elements) {
+    svgContent += generateElementSVG(el);
+  }
+  
+  svgContent += `  </g>
+</svg>`;
+
+  return svgContent;
+}
+
+function generateElementSVG(element, indent = '    ') {
+  // Skip hidden elements
+  if (!element.isVisible()) {
+    return '';
+  }
+  
+  let svg = '';
+  
+  // Generate SVG based on element type
+  if (element.type === 'Line') {
+    svg += generateLineSVG(element, indent);
+  } else if (element.type === 'Transition') {
+    svg += generateTransitionSVG(element, indent);
+  } else if (element.type === 'Path') {
+    svg += generatePathSVG(element, indent);
+  } else if (element.type === 'Image') {
+    svg += generateImageSVG(element, indent);
+  }
+  
+  // Recursively generate children
+  for (const child of element.children) {
+    svg += generateElementSVG(child, indent);
+  }
+  
+  return svg;
+}
+
+function generateLineSVG(element, indent) {
+  const pathData = element.getPathData();
+  if (!pathData) return '';
+  
+  return `${indent}<path d="${pathData}" stroke="${element.color}" stroke-width="${element.thickness}" fill="none" stroke-linecap="round"/>\n`;
+}
+
+function generateTransitionSVG(element, indent) {
+  const pathData = element.getPathData();
+  if (!pathData) return '';
+  
+  // Transition has dash pattern
+  const dashArray = `${8},${element.thickness > 0 ? 1 : 0}`;
+  return `${indent}<path d="${pathData}" stroke="${element.color}" stroke-width="${element.thickness}" fill="none" stroke-linecap="butt" stroke-dasharray="${dashArray}"/>\n`;
+}
+
+function generatePathSVG(element, indent) {
+  // For Path elements, always generate full track encoding for export
+  // (don't check viewMode - we want full tracks in exports)
+  // Save current viewMode and set to 'full' for export
+  const savedViewMode = trackGenerator.getViewMode();
+  trackGenerator.setViewMode('full');
+  
+  const result = trackGenerator.generateTrackSVGString(element, indent);
+  
+  // Restore viewMode
+  trackGenerator.setViewMode(savedViewMode);
+  
+  return result;
+}
+
+function generateImageSVG(element, indent) {
+  if (!element.template || !element.template.dataUrl) return '';
+  
+  const pos = element.getWorldPosition();
+  const width = element.width || 100;
+  const height = element.height || 100;
+  
+  return `${indent}<image x="${pos.x - width/2}" y="${pos.y - height/2}" width="${width}" height="${height}" href="${element.template.dataUrl}"/>\n`;
+}

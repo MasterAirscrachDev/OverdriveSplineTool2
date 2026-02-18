@@ -723,6 +723,52 @@ class TrackGenerator {
   }
 
   // ============================================
+  // Export Support
+  // ============================================
+  
+  /**
+   * Generate track SVG as a string for export
+   * @param {PathElement} element - Path element 
+   * @param {string} indent - Indentation string
+   * @returns {string} SVG string
+   */
+  generateTrackSVGString(element, indent = '') {
+    // Create a temporary wrapper with world coordinates
+    const worldPoints = element.getWorldPoints();
+    const pathWrapper = {
+      curveType: element.curveType,
+      points: worldPoints,
+      segmentID: element.segmentID,
+      reversed: element.reversed,
+      locationsReversed: element.locationsReversed,
+      lanes: element.lanes,
+      paddingLanes: element.paddingLanes,
+      resetPadding: element.resetPadding,
+      addBorders: element.addBorders,
+      isSingle: element.isSingle,
+      singleType: element.singleType,
+      startLocationID: element.startLocationID
+    };
+    
+    // Generate track lanes as SVG elements
+    const group = this.generateTrackLanes(pathWrapper);
+    if (!group) {
+      // Fallback to simple path
+      const pathData = element.getPathData();
+      if (!pathData) return '';
+      return `${indent}<path d="${pathData}" stroke="#333333" stroke-width="1" fill="none"/>\n`;
+    }
+    
+    // Serialize the SVG group to string
+    const serializer = new XMLSerializer();
+    let svgString = serializer.serializeToString(group);
+    
+    // Format with proper indentation
+    svgString = svgString.replace(/></g, '>\n' + indent + '<');
+    return indent + svgString + '\n';
+  }
+
+  // ============================================
   // View Mode
   // ============================================
 

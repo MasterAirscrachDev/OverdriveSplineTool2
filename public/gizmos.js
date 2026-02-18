@@ -69,6 +69,39 @@ function worldToScreen(worldX, worldY) {
 // ============================================
 // Hit Testing
 // ============================================
+
+// Hit test for export area - returns 'move', handle direction ('nw', 'ne', etc.), or null
+function hitTestExportArea(worldPos) {
+  const area = state.exportArea;
+  const handleSize = 12 / state.zoom; // Slightly larger for easier clicking
+  
+  // Check handles first (corners and edges)
+  const handles = [
+    { id: 'nw', x: area.x, y: area.y },
+    { id: 'ne', x: area.x + area.width, y: area.y },
+    { id: 'sw', x: area.x, y: area.y + area.height },
+    { id: 'se', x: area.x + area.width, y: area.y + area.height },
+    { id: 'n', x: area.x + area.width / 2, y: area.y },
+    { id: 's', x: area.x + area.width / 2, y: area.y + area.height },
+    { id: 'w', x: area.x, y: area.y + area.height / 2 },
+    { id: 'e', x: area.x + area.width, y: area.y + area.height / 2 }
+  ];
+  
+  for (const h of handles) {
+    if (Math.abs(worldPos.x - h.x) <= handleSize / 2 && Math.abs(worldPos.y - h.y) <= handleSize / 2) {
+      return h.id;
+    }
+  }
+  
+  // Check if inside the rectangle for moving
+  if (worldPos.x >= area.x && worldPos.x <= area.x + area.width &&
+      worldPos.y >= area.y && worldPos.y <= area.y + area.height) {
+    return 'move';
+  }
+  
+  return null;
+}
+
 function hitTestElements(screenX, screenY) {
   const worldPos = screenToWorld(screenX, screenY);
   const hitRadius = CONSTANTS.NODE_HIT_RADIUS / state.zoom;
@@ -203,6 +236,38 @@ function handleWorkspaceMouseDown(e) {
   const screenX = e.clientX;
   const screenY = e.clientY;
   
+  // Export mode - handle export area interactions
+  if (state.exportMode && e.button === 0) {
+    const worldPos = screenToWorld(screenX, screenY);
+    const exportHit = hitTestExportArea(worldPos);
+    
+    if (exportHit) {
+      state.dragStart = { x: screenX, y: screenY };
+      state.exportAreaStart = { ...state.exportArea };
+      
+      if (exportHit === 'move') {
+        state.isDraggingExportArea = true;
+      } else {
+        state.isResizingExportArea = true;
+        state.exportResizeHandle = exportHit;
+      }
+      e.preventDefault();
+      return;
+    }
+  }
+  
+  // Skip normal element interaction in export mode
+  if (state.exportMode) {
+    // Still allow panning
+    if (e.button === 1 || e.button === 0) {
+      state.isPanning = true;
+      state.panStart = { x: e.clientX - state.camera.x, y: e.clientY - state.camera.y };
+      dom.workspace.classList.add('panning');
+      e.preventDefault();
+    }
+    return;
+  }
+  
   // Check gizmo first (if element selected)
   const gizmoHit = hitTestGizmo(screenX, screenY);
   if (gizmoHit && e.button === 0) {
@@ -318,6 +383,61 @@ function handleWorkspaceMouseDown(e) {
 }
 
 function handleWorkspaceMouseMove(e) {
+  // Export mode - handle export area drag/resize
+  if (state.isDraggingExportArea) {
+    const dx = (e.clientX - state.dragStart.x) / state.zoom;
+    const dy = (e.clientY - state.dragStart.y) / state.zoom;
+    
+    state.exportArea.x = Math.round(state.exportAreaStart.x + dx);
+    state.exportArea.y = Math.round(state.exportAreaStart.y + dy);
+    
+    updateExportControls();
+    renderScene();
+    return;
+  }
+  
+  if (state.isResizingExportArea) {
+    const dx = (e.clientX - state.dragStart.x) / state.zoom;
+    const dy = (e.clientY - state.dragStart.y) / state.zoom;
+    const handle = state.exportResizeHandle;
+    const start = state.exportAreaStart;
+    
+    let newX = start.x;
+    let newY = start.y;
+    let newW = start.width;
+    let newH = start.height;
+    
+    // Handle resize based on which handle is being dragged
+    if (handle.includes('w')) {
+      newX = start.x + dx;
+      newW = start.width - dx;
+    }
+    if (handle.includes('e')) {
+      newW = start.width + dx;
+    }
+    if (handle.includes('n')) {
+      newY = start.y + dy;
+      newH = start.height - dy;
+    }
+    if (handle.includes('s')) {
+      newH = start.height + dy;
+    }
+    
+    // Enforce minimum size
+    if (newW >= 10) {
+      state.exportArea.x = Math.round(newX);
+      state.exportArea.width = Math.round(newW);
+    }
+    if (newH >= 10) {
+      state.exportArea.y = Math.round(newY);
+      state.exportArea.height = Math.round(newH);
+    }
+    
+    updateExportControls();
+    renderScene();
+    return;
+  }
+  
   // Dragging gizmo
   if (state.isDraggingGizmo && scene.selectedElement) {
     handleGizmoDrag(e);
@@ -403,6 +523,18 @@ function handleWorkspaceMouseMove(e) {
 }
 
 function handleWorkspaceMouseUp(e) {
+  // Export area interactions
+  if (state.isDraggingExportArea) {
+    state.isDraggingExportArea = false;
+    state.exportAreaStart = null;
+  }
+  
+  if (state.isResizingExportArea) {
+    state.isResizingExportArea = false;
+    state.exportResizeHandle = null;
+    state.exportAreaStart = null;
+  }
+  
   if (state.isDraggingGizmo) {
     // Recenter pivot if we were dragging a control point in center mode
     const el = scene.selectedElement;

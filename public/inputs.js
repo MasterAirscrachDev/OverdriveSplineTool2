@@ -12,6 +12,7 @@ function setupInputs() {
   setupFileMenu();
   setupAddMenu();
   setupHierarchyPanel();
+  setupExportControls();
   setupTabs();
   setupPanelResizers();
 }
@@ -144,6 +145,115 @@ function toggleExportMode() {
   state.exportMode = !state.exportMode;
   dom.app.classList.toggle('export-mode', state.exportMode);
   dom.exportModeBtn.classList.toggle('active', state.exportMode);
+  
+  if (state.exportMode) {
+    updateExportControls();
+  }
+  
+  renderScene();
+}
+
+// ============================================
+// Export Mode Controls
+// ============================================
+function setupExportControls() {
+  // Position inputs
+  document.getElementById('export-x')?.addEventListener('input', (e) => {
+    state.exportArea.x = parseFloat(e.target.value) || 0;
+    renderScene();
+  });
+  
+  document.getElementById('export-y')?.addEventListener('input', (e) => {
+    state.exportArea.y = parseFloat(e.target.value) || 0;
+    renderScene();
+  });
+  
+  // Size inputs
+  document.getElementById('export-width')?.addEventListener('input', (e) => {
+    state.exportArea.width = Math.max(10, parseFloat(e.target.value) || 100);
+    updateExportPaperSize();
+    renderScene();
+  });
+  
+  document.getElementById('export-height')?.addEventListener('input', (e) => {
+    state.exportArea.height = Math.max(10, parseFloat(e.target.value) || 100);
+    updateExportPaperSize();
+    renderScene();
+  });
+  
+  // Quick size buttons
+  document.querySelectorAll('.export-quick-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const size = btn.dataset.size;
+      const paperSize = getASizeDimensions(size);
+      if (paperSize) {
+        state.exportArea.width = paperSize.width;
+        state.exportArea.height = paperSize.height;
+        updateExportControls();
+        renderScene();
+      }
+    });
+  });
+  
+  // Export buttons
+  document.getElementById('export-svg-btn')?.addEventListener('click', exportAsSVG);
+  document.getElementById('export-pdf-btn')?.addEventListener('click', exportAsPDF);
+}
+
+function updateExportControls() {
+  const xInput = document.getElementById('export-x');
+  const yInput = document.getElementById('export-y');
+  const widthInput = document.getElementById('export-width');
+  const heightInput = document.getElementById('export-height');
+  
+  if (xInput) xInput.value = Math.round(state.exportArea.x);
+  if (yInput) yInput.value = Math.round(state.exportArea.y);
+  if (widthInput) widthInput.value = Math.round(state.exportArea.width);
+  if (heightInput) heightInput.value = Math.round(state.exportArea.height);
+  
+  updateExportPaperSize();
+}
+
+function updateExportPaperSize() {
+  const paperInfo = calculateSmallestASize(state.exportArea.width, state.exportArea.height);
+  const paperSizeEl = document.getElementById('export-paper-size');
+  if (paperSizeEl) {
+    paperSizeEl.textContent = `${paperInfo.name} (${paperInfo.width} × ${paperInfo.height} mm)`;
+  }
+}
+
+// A-size paper dimensions in mm (portrait orientation)
+const A_SIZES = {
+  a4: { width: 210, height: 297 },
+  a3: { width: 297, height: 420 },
+  a2: { width: 420, height: 594 },
+  a1: { width: 594, height: 841 },
+  a0: { width: 841, height: 1189 }
+};
+
+function getASizeDimensions(size) {
+  return A_SIZES[size.toLowerCase()];
+}
+
+function calculateSmallestASize(contentWidth, contentHeight) {
+  // Find smallest A-size that can contain the content
+  // Check both orientations (portrait and landscape)
+  const sizes = ['a4', 'a3', 'a2', 'a1', 'a0'];
+  
+  for (const sizeName of sizes) {
+    const paper = A_SIZES[sizeName];
+    // Check portrait
+    if (contentWidth <= paper.width && contentHeight <= paper.height) {
+      return { name: sizeName.toUpperCase(), width: paper.width, height: paper.height, landscape: false };
+    }
+    // Check landscape
+    if (contentWidth <= paper.height && contentHeight <= paper.width) {
+      return { name: sizeName.toUpperCase() + ' (Landscape)', width: paper.height, height: paper.width, landscape: true };
+    }
+  }
+  
+  // Content is too large for A0
+  return { name: 'Custom (>A0)', width: Math.ceil(contentWidth), height: Math.ceil(contentHeight), landscape: false };
 }
 
 // ============================================

@@ -950,6 +950,129 @@ body {
   display: none;
 }
 
+.export-mode #hierarchy-panel,
+.export-mode #inspector-panel,
+.export-mode #hierarchy-inspector-resizer {
+  display: none;
+}
+
+.export-mode #export-panel {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1;
+}
+
+/* Export Controls Panel */
+#export-content {
+  padding: 8px;
+}
+
+.export-quick-sizes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.export-quick-btn {
+  flex: 1;
+  min-width: 40px;
+  padding: 6px 8px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+
+.export-quick-btn:hover {
+  background: var(--bg-overlay);
+  border-color: var(--accent-primary);
+}
+
+.export-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.15s ease;
+}
+
+.export-btn:hover {
+  background: var(--bg-overlay);
+  border-color: var(--accent-primary);
+}
+
+.export-btn.primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: white;
+}
+
+.export-btn.primary:hover {
+  background: #1a6fd4;
+}
+
+.export-btn-icon {
+  font-size: 16px;
+}
+
+.export-info {
+  margin-top: 8px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.property-value {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* Export Area in Workspace */
+.export-area-rect {
+  stroke: var(--accent-orange);
+  stroke-width: 2;
+  fill: rgba(255, 102, 0, 0.05);
+  cursor: move;
+}
+
+.export-area-handle {
+  fill: var(--accent-orange);
+  stroke: white;
+  stroke-width: 1;
+  cursor: pointer;
+}
+
+.export-area-handle.nw { cursor: nw-resize; }
+.export-area-handle.ne { cursor: ne-resize; }
+.export-area-handle.sw { cursor: sw-resize; }
+.export-area-handle.se { cursor: se-resize; }
+.export-area-handle.n { cursor: n-resize; }
+.export-area-handle.s { cursor: s-resize; }
+.export-area-handle.e { cursor: e-resize; }
+.export-area-handle.w { cursor: w-resize; }
+
+.export-area-dimension {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--accent-orange);
+  text-anchor: middle;
+}
+
 .export-bounding-box {
   stroke: var(--accent-orange);
   stroke-width: 2;

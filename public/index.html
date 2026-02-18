@@ -150,6 +150,81 @@
       
       <!-- Right Panel Container (Hierarchy + Inspector) -->
       <div id="right-panels">
+        <!-- Export Controls Panel (shown in export mode) -->
+        <div id="export-panel" class="panel" style="display: none;">
+          <div class="panel-header">
+            <span class="panel-title">Export Controls</span>
+          </div>
+          <div id="export-content" class="panel-content">
+            <div class="inspector-section">
+              <div class="section-header">Export Area</div>
+              
+              <div class="property-group">
+                <label class="property-label">Position</label>
+                <div class="property-row compact">
+                  <span class="property-prefix">X</span>
+                  <input type="number" id="export-x" class="property-input" step="1">
+                  <span class="property-unit">mm</span>
+                </div>
+                <div class="property-row compact">
+                  <span class="property-prefix">Y</span>
+                  <input type="number" id="export-y" class="property-input" step="1">
+                  <span class="property-unit">mm</span>
+                </div>
+              </div>
+              
+              <div class="property-group">
+                <label class="property-label">Size</label>
+                <div class="property-row compact">
+                  <span class="property-prefix">W</span>
+                  <input type="number" id="export-width" class="property-input" min="10" step="1">
+                  <span class="property-unit">mm</span>
+                </div>
+                <div class="property-row compact">
+                  <span class="property-prefix">H</span>
+                  <input type="number" id="export-height" class="property-input" min="10" step="1">
+                  <span class="property-unit">mm</span>
+                </div>
+              </div>
+              
+              <div class="property-group">
+                <label class="property-label">Paper Size (Auto)</label>
+                <div class="property-row">
+                  <span id="export-paper-size" class="property-value">A4 (210 × 297 mm)</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="inspector-section">
+              <div class="section-header">Quick Sizes</div>
+              <div class="export-quick-sizes">
+                <button class="export-quick-btn" data-size="a4">A4</button>
+                <button class="export-quick-btn" data-size="a3">A3</button>
+                <button class="export-quick-btn" data-size="a2">A2</button>
+                <button class="export-quick-btn" data-size="a1">A1</button>
+                <button class="export-quick-btn" data-size="a0">A0</button>
+              </div>
+            </div>
+            
+            <div class="inspector-section">
+              <div class="section-header">Export</div>
+              <div class="export-buttons">
+                <button id="export-svg-btn" class="export-btn">
+                  <span class="export-btn-icon">📄</span>
+                  Export as SVG
+                </button>
+                <button id="export-pdf-btn" class="export-btn primary">
+                  <span class="export-btn-icon">📑</span>
+                  Export as PDF
+                </button>
+              </div>
+              <div class="export-info">
+                <small>PDF will be generated at 1:1 scale for printing.</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        
         <!-- Hierarchy Panel -->
         <div id="hierarchy-panel" class="panel">
           <div class="panel-header">
