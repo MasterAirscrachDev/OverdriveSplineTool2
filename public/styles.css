@@ -589,6 +589,15 @@ body {
   opacity: 0.5;
 }
 
+.hierarchy-item.hidden {
+  opacity: 0.5;
+}
+
+.hierarchy-item.hidden .hierarchy-name {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 .hierarchy-item.drop-before {
   border-top: 2px solid var(--accent-green);
 }

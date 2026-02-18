@@ -179,7 +179,7 @@ function renderImageElement(group, element, isSelected) {
     group.appendChild(image);
     
     // Control point at center (only if not locked)
-    if (!element.locked) {
+    if (!element.isLocked()) {
       const centerNode = createSVGElement('circle', {
         cx: pos.x,
         cy: pos.y,
@@ -239,7 +239,7 @@ function renderLineElement(group, element, isSelected) {
   }
   
   // Draw control point handles (lines connecting control points) - only if not locked
-  if (!element.locked) {
+  if (!element.isLocked()) {
     if (element.lineType === 'bezier' && worldPoints.length >= 4) {
     // Start handle line
     const handle1 = createSVGElement('line', {
@@ -283,7 +283,7 @@ function renderLineElement(group, element, isSelected) {
   }
   
   // Draw control points - only if not locked
-  if (!element.locked) {
+  if (!element.isLocked()) {
     for (let i = 0; i < worldPoints.length; i++) {
       const pt = worldPoints[i];
       const isEndpoint = (i === 0 || i === worldPoints.length - 1);
@@ -358,21 +358,21 @@ function renderTransitionElement(group, element, isSelected) {
   const nodeRadius = CONSTANTS.NODE_RADIUS / state.zoom;
   const dashPattern = element.getDashPattern();
   
-  // Draw the transition path with special dash pattern
+  // Draw the transition path with special dash pattern (fixed world-space thickness)
   if (pathData) {
     const path = createSVGElement('path', {
       d: pathData,
       fill: 'none',
       stroke: isSelected ? '#ff6600' : element.color,
-      'stroke-width': element.thickness / state.zoom,
+      'stroke-width': element.thickness, // Fixed 10mm thickness in world space
       'stroke-linecap': 'butt',
-      'stroke-dasharray': dashPattern
+      'stroke-dasharray': dashPattern // 8mm segments, 1mm gaps
     });
     group.appendChild(path);
   }
   
   // Draw control points - only if not locked
-  if (!element.locked) {
+  if (!element.isLocked()) {
     for (let i = 0; i < worldPoints.length; i++) {
       const pt = worldPoints[i];
       const isPivot = i === element.getPivotPointIndex();
@@ -485,7 +485,7 @@ function renderPathElement(group, element, isSelected) {
   }
   
   // Draw control point handles - only if not locked
-  if (!element.locked) {
+  if (!element.isLocked()) {
     if (element.curveType === 'bezier' && worldPoints.length >= 4) {
       const handle1 = createSVGElement('line', {
         x1: worldPoints[0].x, y1: worldPoints[0].y,
@@ -526,7 +526,7 @@ function renderPathElement(group, element, isSelected) {
   }
   
   // Draw parent node circle and control points - only if not locked
-  if (!element.locked) {
+  if (!element.isLocked()) {
     const elementPos = element.getWorldPosition();
     const parentCircle = createSVGElement('circle', {
       cx: elementPos.x,
@@ -844,9 +844,10 @@ function setupHierarchyTreeDropZone() {
 
 function renderHierarchyItem(element, container, depth) {
   const isSelected = scene.selectedElement === element;
+  const isHidden = element.visible === false;
   
   const item = createElement('div', {
-    className: 'hierarchy-item' + (isSelected ? ' selected' : ''),
+    className: 'hierarchy-item' + (isSelected ? ' selected' : '') + (isHidden ? ' hidden' : ''),
     'data-element-id': element.id,
     draggable: 'true',
     style: { paddingLeft: (8 + depth * 16) + 'px' }

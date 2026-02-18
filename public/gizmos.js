@@ -79,12 +79,25 @@ function hitTestElements(screenX, screenY) {
   // Element types with control points
   const hasControlPoints = (el) => (el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') && el.points;
   
+  // Get the untargetable point index based on pivot mode
+  const getUntargetableIndex = (el) => {
+    if (!el.pivotMode) return -1;
+    switch (el.pivotMode) {
+      case 'start': return 0;
+      case 'end': return el.points.length - 1;
+      default: return -1; // center mode allows all points
+    }
+  };
+  
   // Check selected element first
   if (scene.selectedElement) {
     // For elements with control points, check them first
     if (hasControlPoints(scene.selectedElement)) {
       const worldPoints = scene.selectedElement.getWorldPoints();
+      const untargetable = getUntargetableIndex(scene.selectedElement);
       for (let i = 0; i < worldPoints.length; i++) {
+        // Skip the pivot point - it's untargetable
+        if (i === untargetable) continue;
         const pt = worldPoints[i];
         const dist = distance(worldPos.x, worldPos.y, pt.x, pt.y);
         if (dist <= hitRadius) {
@@ -103,12 +116,15 @@ function hitTestElements(screenX, screenY) {
   // Check other elements
   for (const el of allElements) {
     if (el === scene.selectedElement) continue;
-    if (el.locked) continue;
+    if (el.isLocked()) continue;
     
     // For elements with control points, check them first
     if (hasControlPoints(el)) {
       const worldPoints = el.getWorldPoints();
+      const untargetable = getUntargetableIndex(el);
       for (let i = 0; i < worldPoints.length; i++) {
+        // Skip the pivot point - it's untargetable
+        if (i === untargetable) continue;
         const pt = worldPoints[i];
         const dist = distance(worldPos.x, worldPos.y, pt.x, pt.y);
         if (dist <= hitRadius) {
@@ -388,9 +404,15 @@ function handleWorkspaceMouseMove(e) {
 
 function handleWorkspaceMouseUp(e) {
   if (state.isDraggingGizmo) {
+    // Recenter pivot if we were dragging a control point in center mode
+    const el = scene.selectedElement;
+    if (el && el.pivotMode === 'center' && el.updateCenterPivot) {
+      el.updateCenterPivot();
+    }
     state.isDraggingGizmo = false;
     state.gizmoAxis = null;
-    renderScene(); // Clear axis guide line
+    renderScene();
+    updateInspector();
   }
   
   if (state.isDraggingElement) {
@@ -398,8 +420,15 @@ function handleWorkspaceMouseUp(e) {
   }
   
   if (state.isDraggingControlPoint) {
+    // Recenter pivot if we were dragging a control point in center mode
+    const el = scene.selectedElement;
+    if (el && el.pivotMode === 'center' && el.updateCenterPivot) {
+      el.updateCenterPivot();
+    }
     state.isDraggingControlPoint = false;
     state.dragControlPointIndex = -1;
+    renderScene();
+    updateInspector();
     // Keep selectedControlPointIndex for gizmo display
   }
   

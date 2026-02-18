@@ -11,6 +11,7 @@ function setupInputs() {
   setupToolbar();
   setupFileMenu();
   setupAddMenu();
+  setupHierarchyPanel();
   setupTabs();
   setupPanelResizers();
 }
@@ -209,6 +210,40 @@ function setupAddMenu() {
   document.getElementById('add-path-quadratic')?.addEventListener('click', () => {
     createPathElement('quadratic');
   });
+}
+
+// ============================================
+// Hierarchy Panel Controls
+// ============================================
+function setupHierarchyPanel() {
+  // Show all (unhide all elements)
+  document.getElementById('hierarchy-show-all')?.addEventListener('click', () => {
+    scene.elements.forEach(element => showAllElements(element));
+    updateHierarchy();
+    renderScene();
+  });
+  
+  // Collapse all hierarchy items
+  document.getElementById('hierarchy-collapse-all')?.addEventListener('click', () => {
+    document.querySelectorAll('.hierarchy-item.expanded').forEach(item => {
+      item.classList.remove('expanded');
+    });
+  });
+  
+  // Expand all hierarchy items
+  document.getElementById('hierarchy-expand-all')?.addEventListener('click', () => {
+    document.querySelectorAll('.hierarchy-item').forEach(item => {
+      if (item.querySelector('.hierarchy-children')?.children.length > 0) {
+        item.classList.add('expanded');
+      }
+    });
+  });
+}
+
+// Recursively show all elements
+function showAllElements(element) {
+  element.visible = true;
+  element.children.forEach(child => showAllElements(child));
 }
 
 // ============================================

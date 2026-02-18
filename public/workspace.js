@@ -43,6 +43,13 @@ class Element {
     return true;
   }
   
+  // Check if element is effectively locked (considering parent locked state)
+  isLocked() {
+    if (this.locked) return true;
+    if (this.parent) return this.parent.isLocked();
+    return false;
+  }
+  
   // Set visibility and optionally propagate to children
   setVisibility(visible, recursive = false) {
     this.visible = visible;
@@ -152,6 +159,9 @@ class LineElement extends Element {
   }
   
   // Set pivot mode and update positions to maintain world geometry
+  // 1. Track world coords of all control points
+  // 2. Set object position based on mode
+  // 3. Restore control points to their original world positions
   setPivotMode(newMode) {
     if (this.pivotMode === newMode) return;
     if (this.points.length < 2) {
@@ -159,83 +169,97 @@ class LineElement extends Element {
       return;
     }
     
-    // Calculate new pivot position based on mode
-    let newPivotLocalX, newPivotLocalY;
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
+    
+    // Step 2: Calculate new pivot world position based on mode
+    let newPivotWorldX, newPivotWorldY;
     switch (newMode) {
       case 'start':
-        newPivotLocalX = this.points[0].x;
-        newPivotLocalY = this.points[0].y;
+        newPivotWorldX = worldCoords[0].x;
+        newPivotWorldY = worldCoords[0].y;
         break;
       case 'end':
-        newPivotLocalX = this.points[this.points.length - 1].x;
-        newPivotLocalY = this.points[this.points.length - 1].y;
+        newPivotWorldX = worldCoords[worldCoords.length - 1].x;
+        newPivotWorldY = worldCoords[worldCoords.length - 1].y;
         break;
       case 'center':
       default:
-        const startPt = this.points[0];
-        const endPt = this.points[this.points.length - 1];
-        newPivotLocalX = (startPt.x + endPt.x) / 2;
-        newPivotLocalY = (startPt.y + endPt.y) / 2;
+        newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
+        newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
         break;
     }
     
-    // Offset all points so the new pivot becomes (0,0)
-    for (const pt of this.points) {
-      pt.x -= newPivotLocalX;
-      pt.y -= newPivotLocalY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot position to compensate (keep world geometry)
-    this.pivot.x += newPivotLocalX;
-    this.pivot.y += newPivotLocalY;
+    // Step 3: Restore control points to their original world positions
+    // Points are relative to pivot, so: point.local = point.world - pivot.world
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
     
     this.pivotMode = newMode;
   }
   
-  // Update center pivot position to be between start and end (legacy support)
+  // Update center pivot position to be between start and end
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
     
-    const startPt = this.points[0];
-    const endPt = this.points[this.points.length - 1];
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
     
-    // Calculate center between start and end
-    const centerX = (startPt.x + endPt.x) / 2;
-    const centerY = (startPt.y + endPt.y) / 2;
+    // Step 2: Calculate center world position
+    const newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
+    const newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
     
-    // Offset all points so center becomes 0,0
-    const offsetX = centerX;
-    const offsetY = centerY;
-    
-    for (const pt of this.points) {
-      pt.x -= offsetX;
-      pt.y -= offsetY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot by the offset to keep world position
-    this.pivot.x += offsetX;
-    this.pivot.y += offsetY;
+    // Step 3: Restore control points to their original world positions
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
   }
   
   createDefaultPoints(lineType) {
+    // Points centered around (0,0) for center pivot mode
     switch (lineType) {
       case 'bezier':
         return [
-          new Node(0, 0),
+          new Node(-50, 0),
+          new Node(-25, 25),
           new Node(25, 25),
-          new Node(75, 25),
-          new Node(100, 0)
+          new Node(50, 0)
         ];
       case 'quadratic':
         return [
-          new Node(0, 0),
-          new Node(50, 50),
-          new Node(100, 0)
+          new Node(-50, 0),
+          new Node(0, 50),
+          new Node(50, 0)
         ];
       default: // linear
         return [
-          new Node(0, 0),
-          new Node(100, 0)
+          new Node(-50, 0),
+          new Node(50, 0)
         ];
     }
   }
@@ -358,10 +382,10 @@ class TransitionElement extends Element {
     this.color = '#000000'; // Always black
     this.pivotMode = 'center'; // 'start', 'center', 'end'
     
-    // Always 2 points (linear)
+    // Always 2 points (linear), centered around (0,0)
     this.points = [
-      new Node(0, 0),
-      new Node(100, 0)
+      new Node(-50, 0),
+      new Node(50, 0)
     ];
   }
   
@@ -376,6 +400,9 @@ class TransitionElement extends Element {
   }
   
   // Set pivot mode and update positions to maintain world geometry
+  // 1. Track world coords of all control points
+  // 2. Set object position based on mode
+  // 3. Restore control points to their original world positions
   setPivotMode(newMode) {
     if (this.pivotMode === newMode) return;
     if (this.points.length < 2) {
@@ -383,33 +410,43 @@ class TransitionElement extends Element {
       return;
     }
     
-    // Calculate new pivot position based on mode
-    let newPivotLocalX, newPivotLocalY;
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
+    
+    // Step 2: Calculate new pivot world position based on mode
+    let newPivotWorldX, newPivotWorldY;
     switch (newMode) {
       case 'start':
-        newPivotLocalX = this.points[0].x;
-        newPivotLocalY = this.points[0].y;
+        newPivotWorldX = worldCoords[0].x;
+        newPivotWorldY = worldCoords[0].y;
         break;
       case 'end':
-        newPivotLocalX = this.points[1].x;
-        newPivotLocalY = this.points[1].y;
+        newPivotWorldX = worldCoords[1].x;
+        newPivotWorldY = worldCoords[1].y;
         break;
       case 'center':
       default:
-        newPivotLocalX = (this.points[0].x + this.points[1].x) / 2;
-        newPivotLocalY = (this.points[0].y + this.points[1].y) / 2;
+        newPivotWorldX = (worldCoords[0].x + worldCoords[1].x) / 2;
+        newPivotWorldY = (worldCoords[0].y + worldCoords[1].y) / 2;
         break;
     }
     
-    // Offset all points so the new pivot becomes (0,0)
-    for (const pt of this.points) {
-      pt.x -= newPivotLocalX;
-      pt.y -= newPivotLocalY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot position to compensate (keep world geometry)
-    this.pivot.x += newPivotLocalX;
-    this.pivot.y += newPivotLocalY;
+    // Step 3: Restore control points to their original world positions
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
     
     this.pivotMode = newMode;
   }
@@ -418,22 +455,29 @@ class TransitionElement extends Element {
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
     
-    const startPt = this.points[0];
-    const endPt = this.points[1];
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
     
-    // Calculate center between start and end
-    const centerX = (startPt.x + endPt.x) / 2;
-    const centerY = (startPt.y + endPt.y) / 2;
+    // Step 2: Calculate center world position
+    const newPivotWorldX = (worldCoords[0].x + worldCoords[1].x) / 2;
+    const newPivotWorldY = (worldCoords[0].y + worldCoords[1].y) / 2;
     
-    // Offset all points so center becomes 0,0
-    for (const pt of this.points) {
-      pt.x -= centerX;
-      pt.y -= centerY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot by the offset to keep world position
-    this.pivot.x += centerX;
-    this.pivot.y += centerY;
+    // Step 3: Restore control points to their original world positions
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
   }
   
   // Get SVG path data
@@ -462,12 +506,10 @@ class TransitionElement extends Element {
     return distance(this.points[0].x, this.points[0].y, this.points[1].x, this.points[1].y);
   }
   
-  // Get transition dash pattern: 10mm at start, gap in middle, 10mm at end
+  // Get transition dash pattern: 8mm segments with 1mm gaps (matching OSP1)
   getDashPattern() {
-    const length = this.getLength();
-    const blockLength = 10; // 10mm transition blocks
-    const middleGap = Math.max(0, length - (blockLength * 2));
-    return `${blockLength} ${middleGap} ${blockLength}`;
+    // 8mm solid, 1mm gap - repeated pattern
+    return '8 1';
   }
 }
 
@@ -509,6 +551,9 @@ class PathElement extends Element {
   }
   
   // Set pivot mode and update positions to maintain world geometry
+  // 1. Track world coords of all control points
+  // 2. Set object position based on mode
+  // 3. Restore control points to their original world positions
   setPivotMode(newMode) {
     if (this.pivotMode === newMode) return;
     if (this.points.length < 2) {
@@ -516,35 +561,43 @@ class PathElement extends Element {
       return;
     }
     
-    // Calculate new pivot position based on mode
-    let newPivotLocalX, newPivotLocalY;
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
+    
+    // Step 2: Calculate new pivot world position based on mode
+    let newPivotWorldX, newPivotWorldY;
     switch (newMode) {
       case 'start':
-        newPivotLocalX = this.points[0].x;
-        newPivotLocalY = this.points[0].y;
+        newPivotWorldX = worldCoords[0].x;
+        newPivotWorldY = worldCoords[0].y;
         break;
       case 'end':
-        newPivotLocalX = this.points[this.points.length - 1].x;
-        newPivotLocalY = this.points[this.points.length - 1].y;
+        newPivotWorldX = worldCoords[worldCoords.length - 1].x;
+        newPivotWorldY = worldCoords[worldCoords.length - 1].y;
         break;
       case 'center':
       default:
-        const startPt = this.points[0];
-        const endPt = this.points[this.points.length - 1];
-        newPivotLocalX = (startPt.x + endPt.x) / 2;
-        newPivotLocalY = (startPt.y + endPt.y) / 2;
+        newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
+        newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
         break;
     }
     
-    // Offset all points so the new pivot becomes (0,0)
-    for (const pt of this.points) {
-      pt.x -= newPivotLocalX;
-      pt.y -= newPivotLocalY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot position to compensate (keep world geometry)
-    this.pivot.x += newPivotLocalX;
-    this.pivot.y += newPivotLocalY;
+    // Step 3: Restore control points to their original world positions
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
     
     this.pivotMode = newMode;
   }
@@ -553,43 +606,51 @@ class PathElement extends Element {
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
     
-    const startPt = this.points[0];
-    const endPt = this.points[this.points.length - 1];
+    // Step 1: Track world coordinates of all control points
+    const worldPoints = this.getWorldPoints();
+    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
     
-    // Calculate center between start and end
-    const centerX = (startPt.x + endPt.x) / 2;
-    const centerY = (startPt.y + endPt.y) / 2;
+    // Step 2: Calculate center world position
+    const newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
+    const newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
     
-    // Offset all points so center becomes 0,0
-    for (const pt of this.points) {
-      pt.x -= centerX;
-      pt.y -= centerY;
+    // Set the new pivot position (convert to local if parented)
+    if (this.parent) {
+      const parentPos = this.parent.getWorldPosition();
+      this.pivot.x = newPivotWorldX - parentPos.x;
+      this.pivot.y = newPivotWorldY - parentPos.y;
+    } else {
+      this.pivot.x = newPivotWorldX;
+      this.pivot.y = newPivotWorldY;
     }
     
-    // Move pivot by the offset to keep world position
-    this.pivot.x += centerX;
-    this.pivot.y += centerY;
+    // Step 3: Restore control points to their original world positions
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].x = worldCoords[i].x - newPivotWorldX;
+      this.points[i].y = worldCoords[i].y - newPivotWorldY;
+    }
   }
   
   createDefaultPoints(curveType) {
+    // Points centered around (0,0) for center pivot mode
     switch (curveType) {
       case 'bezier':
         return [
-          new Node(0, 0),
-          new Node(50, 50),
-          new Node(100, 50),
-          new Node(150, 0)
+          new Node(-75, 0),
+          new Node(-25, 50),
+          new Node(25, 50),
+          new Node(75, 0)
         ];
       case 'quadratic':
         return [
-          new Node(0, 0),
-          new Node(75, 75),
-          new Node(150, 0)
+          new Node(-75, 0),
+          new Node(0, 75),
+          new Node(75, 0)
         ];
       default: // linear
         return [
-          new Node(0, 0),
-          new Node(150, 0)
+          new Node(-75, 0),
+          new Node(75, 0)
         ];
     }
   }

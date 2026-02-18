@@ -299,7 +299,9 @@ async function loadFromPath(filePath) {
     return;
   }
   
-  const content = await window.electronAPI.readFile(filePath);
+  const buffer = await window.electronAPI.readFile(filePath);
+  // Convert buffer to string if needed
+  const content = typeof buffer === 'string' ? buffer : new TextDecoder().decode(buffer);
   const data = JSON.parse(content);
   
   deserializeProject(data);
