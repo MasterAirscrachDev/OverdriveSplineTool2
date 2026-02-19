@@ -25,15 +25,15 @@
       "package.json"
     ],
     "win": {
-      "target": "zip",
-      "icon": "public/icon.ico"
+      "target": ["zip", "portable"],
+      "icon": "public/icon.png"
     },
     "mac": {
       "target": "zip",
-      "icon": "public/icon.icns"
+      "icon": "public/icon.png"
     },
     "linux": {
-      "target": "zip",
+      "target": ["zip", "AppImage"],
       "icon": "public/icon.png"
     }
   },

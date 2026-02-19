@@ -74,6 +74,52 @@ function scalePoint(x, y, originX, originY, scaleX, scaleY) {
 }
 
 // ============================================
+// Flip Utilities
+// ============================================
+
+/**
+ * Flip an element's control points relative to its pivot
+ * @param {Element} element - Element with points array (Line, Transition, Path)
+ * @param {string} axis - 'x' or 'y'
+ */
+function flipElementControlPoints(element, axis) {
+  if (!element.points || element.points.length === 0) return;
+  
+  // Control points are relative to pivot, so just negate the appropriate coordinate
+  for (const point of element.points) {
+    if (axis === 'x') {
+      point.x = -point.x;
+    } else {
+      point.y = -point.y;
+    }
+  }
+  
+  // Update center pivot if in center mode
+  if (element.updateCenterPivot) {
+    element.updateCenterPivot();
+  }
+}
+
+/**
+ * Flip an element across its parent: flip control points AND position relative to parent
+ * @param {Element} element - Element with points array (Line, Transition, Path)
+ * @param {string} axis - 'x' or 'y'
+ */
+function flipElementAcrossParent(element, axis) {
+  if (!element.points || element.points.length === 0) return;
+  
+  // First flip the control points
+  flipElementControlPoints(element, axis);
+  
+  // Then flip the element's position relative to its parent (or world origin if no parent)
+  if (axis === 'x') {
+    element.pivot.x = -element.pivot.x;
+  } else {
+    element.pivot.y = -element.pivot.y;
+  }
+}
+
+// ============================================
 // SVG Utilities
 // ============================================
 function createSVGElement(tag, attrs = {}) {
@@ -110,4 +156,50 @@ function createElement(tag, attrs = {}, children = []) {
     }
   }
   return el;
+}
+
+// ============================================
+// Notification Toast System
+// ============================================
+let notificationContainer = null;
+
+function getNotificationContainer() {
+  if (!notificationContainer) {
+    notificationContainer = createElement('div', { className: 'notification-container' });
+    document.body.appendChild(notificationContainer);
+  }
+  return notificationContainer;
+}
+
+/**
+ * Show a notification toast in the top left corner
+ * @param {string} message - The message to display
+ * @param {string} type - 'success', 'error', or 'info'
+ * @param {number} duration - Duration in ms (default 2500)
+ */
+function showNotification(message, type = 'success', duration = 2500) {
+  const container = getNotificationContainer();
+  
+  const icons = {
+    success: '✓',
+    error: '✕',
+    info: 'ℹ'
+  };
+  
+  const toast = createElement('div', { className: `notification-toast ${type}` }, [
+    createElement('span', { className: 'toast-icon', textContent: icons[type] || icons.info }),
+    createElement('span', { className: 'toast-message', textContent: message })
+  ]);
+  
+  container.appendChild(toast);
+  
+  // Remove after duration
+  setTimeout(() => {
+    toast.classList.add('toast-out');
+    setTimeout(() => {
+      toast.remove();
+    }, 200);
+  }, duration);
+  
+  return toast;
 }

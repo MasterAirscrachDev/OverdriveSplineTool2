@@ -268,6 +268,7 @@ async function saveToPath(filePath) {
   await window.electronAPI.writeFile(filePath, json);
   console.log('Project saved to:', filePath);
   markProjectSaved();
+  showNotification('Project saved', 'success');
 }
 
 async function openProject() {

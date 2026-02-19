@@ -930,7 +930,7 @@ function renderHierarchyItem(element, container, depth) {
   const isHidden = element.visible === false;
   
   const item = createElement('div', {
-    className: 'hierarchy-item' + (isSelected ? ' selected' : '') + (isHidden ? ' hidden' : ''),
+    className: 'hierarchy-item' + (isSelected ? ' selected' : '') + (isHidden ? ' is-hidden' : ''),
     'data-element-id': element.id,
     draggable: 'true',
     style: { paddingLeft: (8 + depth * 16) + 'px' }
@@ -1189,6 +1189,12 @@ function getElementIcon(type, element = null) {
       return '─';  // linear
     case 'Transition': return '▬';
     case 'Path':
+      // Single paths use different icons with brackets
+      if (element?.isSingle) {
+        if (element?.curveType === 'bezier') return '[⌒]';
+        if (element?.curveType === 'quadratic') return '[∪]';
+        return '[─]';  // linear
+      }
       if (element?.curveType === 'bezier') return '⟨⌒⟩';
       if (element?.curveType === 'quadratic') return '⟨∪⟩';
       return '⟨─⟩';  // linear
@@ -1352,146 +1358,194 @@ function updateInspector() {
     </div>`;
   } else if (el.type === 'Path') {
     const arcLength = el.getArcLength();
-    const maxLocations = el.getMaxLocations();
     const pivotOptions = `
       <option value="start" ${el.pivotMode === 'start' ? 'selected' : ''}>Start</option>
       <option value="center" ${el.pivotMode === 'center' ? 'selected' : ''}>Center</option>
       <option value="end" ${el.pivotMode === 'end' ? 'selected' : ''}>End</option>
     `;
     
-    typeSection = `
-    <div class="inspector-group">
-      <div class="inspector-group-header">Path Properties</div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Segment ID</span>
-        <div class="inspector-value">
-          <input type="number" id="inspector-segment-id" value="${el.segmentID}" min="0" max="127" step="1">
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Curve Type</span>
-        <div class="inspector-value">
-          <select id="inspector-curve-type">
-            <option value="linear" ${el.curveType === 'linear' ? 'selected' : ''}>Linear</option>
-            <option value="bezier" ${el.curveType === 'bezier' ? 'selected' : ''}>Bezier</option>
-            <option value="quadratic" ${el.curveType === 'quadratic' ? 'selected' : ''}>Quadratic</option>
-          </select>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Pivot Mode</span>
-        <div class="inspector-value">
-          <select id="inspector-pivot">${pivotOptions}</select>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Arc Length</span>
-        <div class="inspector-value">${arcLength.toFixed(1)} mm</div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Max Locations</span>
-        <div class="inspector-value">${maxLocations}</div>
-      </div>
-    </div>
-    
-    <div class="inspector-group">
-      <div class="inspector-group-header">Encoding</div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Reversed</span>
-        <div class="inspector-value inspector-checkbox">
-          <input type="checkbox" id="inspector-reversed" ${el.reversed ? 'checked' : ''}>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Loc. Reversed</span>
-        <div class="inspector-value inspector-checkbox">
-          <input type="checkbox" id="inspector-loc-reversed" ${el.locationsReversed ? 'checked' : ''}>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Lanes</span>
-        <div class="inspector-value">
-          <input type="number" id="inspector-lanes" value="${el.lanes}" min="1" max="32" step="1">
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Padding Lanes</span>
-        <div class="inspector-value">
-          <input type="number" id="inspector-padding-lanes" value="${el.paddingLanes}" min="0" max="8" step="1">
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Reset Padding</span>
-        <div class="inspector-value">
-          <input type="number" id="inspector-reset-padding" value="${el.resetPadding}" min="0" max="10" step="1">
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Add Borders</span>
-        <div class="inspector-value inspector-checkbox">
-          <input type="checkbox" id="inspector-add-borders" ${el.addBorders ? 'checked' : ''}>
-        </div>
-      </div>
-    </div>
-    
-    <div class="inspector-group">
-      <div class="inspector-group-header">Single Segment</div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Is Single</span>
-        <div class="inspector-value inspector-checkbox">
-          <input type="checkbox" id="inspector-is-single" ${el.isSingle ? 'checked' : ''}>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Single Type</span>
-        <div class="inspector-value">
-          <select id="inspector-single-type" ${el.isSingle ? '' : 'disabled'}>
-            <option value="encoded" ${el.singleType === 'encoded' ? 'selected' : ''}>Encoded</option>
-            <option value="upper-padding" ${el.singleType === 'upper-padding' ? 'selected' : ''}>Upper Padding</option>
-            <option value="lower-padding" ${el.singleType === 'lower-padding' ? 'selected' : ''}>Lower Padding</option>
-          </select>
-        </div>
-      </div>
-      
-      <div class="inspector-row">
-        <span class="inspector-label">Start Loc. ID</span>
-        <div class="inspector-value">
-          <input type="number" id="inspector-start-loc-id" value="${el.startLocationID}" min="0" step="1" ${el.isSingle ? '' : 'disabled'}>
-        </div>
-      </div>
-    </div>
-    
-    <div class="inspector-group">
-      <div class="inspector-group-header">Control Points</div>
-      ${el.points.map((pt, i) => `
-      <div class="inspector-row">
-        <span class="inspector-label">Point ${i + 1}</span>
-        <div class="inspector-value inspector-multi">
-          <div class="inspector-multi-item">
-            <label>X</label>
-            <input type="number" class="inspector-point-x" data-index="${i}" value="${pt.x}" step="1">
-          </div>
-          <div class="inspector-multi-item">
-            <label>Y</label>
-            <input type="number" class="inspector-point-y" data-index="${i}" value="${pt.y}" step="1">
+    // Single paths have simplified inspector - just a single line with encoding options
+    if (el.isSingle) {
+      typeSection = `
+      <div class="inspector-group">
+        <div class="inspector-group-header">Single Path Properties</div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Segment ID</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-segment-id" value="${el.segmentID}" min="0" max="127" step="1">
           </div>
         </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Start Loc. ID</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-start-loc-id" value="${el.startLocationID}" min="0" step="1">
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Type</span>
+          <div class="inspector-value">
+            <select id="inspector-single-type">
+              <option value="encoded" ${el.singleType === 'encoded' ? 'selected' : ''}>Encoded</option>
+              <option value="upper-padding" ${el.singleType === 'upper-padding' ? 'selected' : ''}>Upper Padding</option>
+              <option value="lower-padding" ${el.singleType === 'lower-padding' ? 'selected' : ''}>Lower Padding</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Curve Type</span>
+          <div class="inspector-value">
+            <select id="inspector-curve-type">
+              <option value="linear" ${el.curveType === 'linear' ? 'selected' : ''}>Linear</option>
+              <option value="bezier" ${el.curveType === 'bezier' ? 'selected' : ''}>Bezier</option>
+              <option value="quadratic" ${el.curveType === 'quadratic' ? 'selected' : ''}>Quadratic</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Pivot Mode</span>
+          <div class="inspector-value">
+            <select id="inspector-pivot">${pivotOptions}</select>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Arc Length</span>
+          <div class="inspector-value">${arcLength.toFixed(1)} mm</div>
+        </div>
       </div>
-      `).join('')}
-    </div>`;
+      
+      <div class="inspector-group">
+        <div class="inspector-group-header">Control Points</div>
+        ${el.points.map((pt, i) => `
+        <div class="inspector-row">
+          <span class="inspector-label">Point ${i + 1}</span>
+          <div class="inspector-value inspector-multi">
+            <div class="inspector-multi-item">
+              <label>X</label>
+              <input type="number" class="inspector-point-x" data-index="${i}" value="${pt.x}" step="1">
+            </div>
+            <div class="inspector-multi-item">
+              <label>Y</label>
+              <input type="number" class="inspector-point-y" data-index="${i}" value="${pt.y}" step="1">
+            </div>
+          </div>
+        </div>
+        `).join('')}
+      </div>`;
+    } else {
+      // Regular path with full encoding options
+      const maxLocations = el.getMaxLocations();
+      
+      typeSection = `
+      <div class="inspector-group">
+        <div class="inspector-group-header">Path Properties</div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Segment ID</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-segment-id" value="${el.segmentID}" min="0" max="127" step="1">
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Curve Type</span>
+          <div class="inspector-value">
+            <select id="inspector-curve-type">
+              <option value="linear" ${el.curveType === 'linear' ? 'selected' : ''}>Linear</option>
+              <option value="bezier" ${el.curveType === 'bezier' ? 'selected' : ''}>Bezier</option>
+              <option value="quadratic" ${el.curveType === 'quadratic' ? 'selected' : ''}>Quadratic</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Pivot Mode</span>
+          <div class="inspector-value">
+            <select id="inspector-pivot">${pivotOptions}</select>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Arc Length</span>
+          <div class="inspector-value">${arcLength.toFixed(1)} mm</div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Max Locations</span>
+          <div class="inspector-value">${maxLocations}</div>
+        </div>
+      </div>
+      
+      <div class="inspector-group">
+        <div class="inspector-group-header">Encoding</div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Reversed</span>
+          <div class="inspector-value inspector-checkbox">
+            <input type="checkbox" id="inspector-reversed" ${el.reversed ? 'checked' : ''}>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Loc. Reversed</span>
+          <div class="inspector-value inspector-checkbox">
+            <input type="checkbox" id="inspector-loc-reversed" ${el.locationsReversed ? 'checked' : ''}>
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Lanes</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-lanes" value="${el.lanes}" min="1" max="32" step="1">
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Padding Lanes</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-padding-lanes" value="${el.paddingLanes}" min="0" max="8" step="1">
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Reset Padding</span>
+          <div class="inspector-value">
+            <input type="number" id="inspector-reset-padding" value="${el.resetPadding}" min="0" max="10" step="1">
+          </div>
+        </div>
+        
+        <div class="inspector-row">
+          <span class="inspector-label">Add Borders</span>
+          <div class="inspector-value inspector-checkbox">
+            <input type="checkbox" id="inspector-add-borders" ${el.addBorders ? 'checked' : ''}>
+          </div>
+        </div>
+      </div>
+      
+      <div class="inspector-group">
+        <div class="inspector-group-header">Control Points</div>
+        ${el.points.map((pt, i) => `
+        <div class="inspector-row">
+          <span class="inspector-label">Point ${i + 1}</span>
+          <div class="inspector-value inspector-multi">
+            <div class="inspector-multi-item">
+              <label>X</label>
+              <input type="number" class="inspector-point-x" data-index="${i}" value="${pt.x}" step="1">
+            </div>
+            <div class="inspector-multi-item">
+              <label>Y</label>
+              <input type="number" class="inspector-point-y" data-index="${i}" value="${pt.y}" step="1">
+            </div>
+          </div>
+        </div>
+        `).join('')}
+      </div>`;
+    }
   } else if (el.type === 'Image') {
     typeSection = `
     <div class="inspector-group">
@@ -1587,6 +1641,24 @@ function updateInspector() {
           </div>
         </div>
       </div>
+      
+      ${(el.type === 'Line' || el.type === 'Transition' || el.type === 'Path') ? `
+      <div class="inspector-row">
+        <span class="inspector-label">Flip</span>
+        <div class="inspector-value inspector-button-row">
+          <button id="inspector-flip-x" class="inspector-btn" title="Flip control points horizontally">X</button>
+          <button id="inspector-flip-y" class="inspector-btn" title="Flip control points vertically">Y</button>
+        </div>
+      </div>
+      
+      <div class="inspector-row">
+        <span class="inspector-label">Flip + Parent</span>
+        <div class="inspector-value inspector-button-row">
+          <button id="inspector-flip-parent-x" class="inspector-btn" title="Flip across parent horizontally">X</button>
+          <button id="inspector-flip-parent-y" class="inspector-btn" title="Flip across parent vertically">Y</button>
+        </div>
+      </div>
+      ` : ''}
     </div>
     
     ${typeSection}
@@ -1629,6 +1701,35 @@ function updateInspector() {
   document.getElementById('inspector-pos-y')?.addEventListener('change', (e) => {
     el.setPosition(el.pivot.x, parseFloat(e.target.value) || 0);
     renderScene();
+  });
+  
+  // Flip buttons (for Line, Transition, Path)
+  document.getElementById('inspector-flip-x')?.addEventListener('click', () => {
+    history.saveState('flip X');
+    flipElementControlPoints(el, 'x');
+    renderScene();
+    updateInspector();
+  });
+  
+  document.getElementById('inspector-flip-y')?.addEventListener('click', () => {
+    history.saveState('flip Y');
+    flipElementControlPoints(el, 'y');
+    renderScene();
+    updateInspector();
+  });
+  
+  document.getElementById('inspector-flip-parent-x')?.addEventListener('click', () => {
+    history.saveState('flip across parent X');
+    flipElementAcrossParent(el, 'x');
+    renderScene();
+    updateInspector();
+  });
+  
+  document.getElementById('inspector-flip-parent-y')?.addEventListener('click', () => {
+    history.saveState('flip across parent Y');
+    flipElementAcrossParent(el, 'y');
+    renderScene();
+    updateInspector();
   });
   
   document.getElementById('inspector-visible')?.addEventListener('change', (e) => {
@@ -1754,12 +1855,6 @@ function updateInspector() {
     
     document.getElementById('inspector-add-borders')?.addEventListener('change', (e) => {
       el.addBorders = e.target.checked;
-      renderScene();
-    });
-    
-    document.getElementById('inspector-is-single')?.addEventListener('change', (e) => {
-      el.isSingle = e.target.checked;
-      updateInspector(); // Refresh to enable/disable dependent fields
       renderScene();
     });
     

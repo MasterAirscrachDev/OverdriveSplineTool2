@@ -28,6 +28,22 @@ function handleKeyDown(e) {
   // Don't handle if typing in an input
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   
+  // Save (Ctrl+S)
+  if (e.ctrlKey && e.key === 's') {
+    e.preventDefault();
+    saveProject();
+    return;
+  }
+  
+  // Duplicate (Ctrl+D)
+  if (e.ctrlKey && e.key === 'd') {
+    e.preventDefault();
+    if (scene.selectedElement) {
+      duplicateElement(scene.selectedElement);
+    }
+    return;
+  }
+  
   // Undo/Redo
   if (e.ctrlKey && e.key === 'z') {
     e.preventDefault();
@@ -324,6 +340,19 @@ function setupAddMenu() {
   document.getElementById('add-path-quadratic')?.addEventListener('click', () => {
     createPathElement('quadratic');
   });
+  
+  // Single path elements (no transitions)
+  document.getElementById('add-single-path-linear')?.addEventListener('click', () => {
+    createSinglePathElement('linear');
+  });
+  
+  document.getElementById('add-single-path-bezier')?.addEventListener('click', () => {
+    createSinglePathElement('bezier');
+  });
+  
+  document.getElementById('add-single-path-quadratic')?.addEventListener('click', () => {
+    createSinglePathElement('quadratic');
+  });
 }
 
 // ============================================
@@ -481,6 +510,44 @@ function createPathElement(curveType) {
   updateGizmoButtons();
   
   console.log('Created Path Element:', element.name, 'type:', curveType, 'ID:', element.segmentID);
+}
+
+function createSinglePathElement(curveType) {
+  // Save state for undo before creating element
+  history.saveState('create');
+  
+  // Create at center of current view
+  const workspaceRect = dom.workspace.getBoundingClientRect();
+  const centerX = (workspaceRect.width / 2 - state.camera.x) / state.zoom;
+  const centerY = (workspaceRect.height / 2 - state.camera.y) / state.zoom;
+  
+  const element = new PathElement(curveType);
+  element.setPosition(Math.round(centerX), Math.round(centerY));
+  
+  // Set as single path (no transitions)
+  element.isSingle = true;
+  element.singleType = 'encoded';
+  element.name = `Single Path ${Element.counter - 1}`;
+  
+  // Auto-assign next segment ID based on existing paths
+  const existingPaths = scene.getAllElements().filter(e => e.type === 'Path');
+  element.segmentID = existingPaths.length;
+  
+  // If we have a selected element, make new element a sibling
+  if (scene.selectedElement && scene.selectedElement.parent) {
+    scene.selectedElement.parent.addChild(element);
+  } else {
+    scene.addElement(element);
+  }
+  
+  scene.selectElement(element);
+  
+  renderScene();
+  updateHierarchy();
+  updateInspector();
+  updateGizmoButtons();
+  
+  console.log('Created Single Path Element:', element.name, 'type:', curveType, 'ID:', element.segmentID);
 }
 
 // ============================================

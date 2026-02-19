@@ -479,17 +479,21 @@ class TrackGenerator {
     const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
     group.setAttribute('class', 'track-lanes');
     
+    // Single segments render as a single line only - no multiple lanes, borders, or transitions
+    if (path.isSingle) {
+      this.generateSingleSegment(group, path);
+      return group;
+    }
+    
     const totalLanes = path.lanes + (path.paddingLanes * 2);
     let cumulativeLocationCount = 0;
     
     // Generate first transition block (before first lane)
-    if (!path.isSingle) {
-      // NOTE: Odd calculation - laneHeight offset seems to use totalLanes-1 for first lane
-      const firstLaneOffset = this.calculateLaneOffset(totalLanes - 1, totalLanes);
-      // NOTE: Odd value - 0.5mm adjustment
-      const firstTransitionOffset = firstLaneOffset + (TRACK.LANE_SPACING / 2) + 0.5;
-      this.generateTransitionBlock(group, path, firstTransitionOffset);
-    }
+    // NOTE: Odd calculation - laneHeight offset seems to use totalLanes-1 for first lane
+    const firstLaneOffset = this.calculateLaneOffset(totalLanes - 1, totalLanes);
+    // NOTE: Odd value - 0.5mm adjustment
+    const firstTransitionOffset = firstLaneOffset + (TRACK.LANE_SPACING / 2) + 0.5;
+    this.generateTransitionBlock(group, path, firstTransitionOffset);
 
     // Generate each lane
     for (let laneIndex = 0; laneIndex < totalLanes; laneIndex++) {
@@ -507,11 +511,9 @@ class TrackGenerator {
       }
 
       // Transition block above this lane
-      if (!path.isSingle) {
-        // NOTE: Odd value - 0.5mm adjustment
-        const transitionOffset = laneOffset - (TRACK.LANE_SPACING / 2) - 0.5;
-        this.generateTransitionBlock(group, path, transitionOffset);
-      }
+      // NOTE: Odd value - 0.5mm adjustment
+      const transitionOffset = laneOffset - (TRACK.LANE_SPACING / 2) - 0.5;
+      this.generateTransitionBlock(group, path, transitionOffset);
     }
     
     // Generate borders
@@ -520,6 +522,66 @@ class TrackGenerator {
     }
     
     return group;
+  }
+
+  /**
+   * Generate single segment (single encoded line or padding line)
+   * Single segments have no transitions, no multiple lanes, no borders
+   * @param {SVGGElement} group - Parent SVG group
+   * @param {PathElement} path - Path element (isSingle must be true)
+   */
+  generateSingleSegment(group, path) {
+    const arcLength = this.calculateArcLength(path);
+    
+    if (path.singleType === 'upper-padding' || path.singleType === 'lower-padding') {
+      // Padding type - render 3 solid lines
+      const isUpper = path.singleType === 'upper-padding';
+      const edgeOffset = isUpper ? 1.6 : -1.6;
+      const narrowOffset = isUpper ? -0.6 : 0.6;
+      const outerOffset = isUpper ? -2.4 : 2.4;
+      
+      // Solid lines (no dash pattern)
+      this.generateEncodedLine(group, path, edgeOffset, TRACK.LANE_WIDTH + 0.2, null);
+      this.generateEncodedLine(group, path, narrowOffset, 0.4, null);
+      this.generateEncodedLine(group, path, outerOffset, TRACK.LANE_WIDTH + 0.2, null);
+    } else {
+      // Encoded type - render single encoded lane
+      // Lane line (solid - no transitions)
+      this.generateEncodedLine(group, path, 0, TRACK.LANE_WIDTH, null);
+      
+      // Skip encoding layers in simple mode
+      if (this.viewMode === 'simple') return;
+      
+      // Calculate layout
+      const laneLayout = this.calculateOptimalLayout(path, arcLength);
+      const tagArray = this.generateTagArray(
+        laneLayout.locations,
+        laneLayout.resetBlocksBetween,
+        laneLayout.resetPadding,
+        laneLayout.endResetPadding
+      );
+      
+      // Lower low block (always on)
+      this.generateEncodedLine(group, path, 1.6, 0.4,
+        this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, 1.0));
+      
+      // Segment ID high block
+      const segmentIDValue = path.reversed ? 127 - path.segmentID : path.segmentID;
+      this.generateEncodedLine(group, path, 1.6, TRACK.LANE_WIDTH,
+        this.createFullPattern(tagArray, 'S', segmentIDValue, laneLayout.startOffset, 1.0));
+      
+      // Upper low block (always on)
+      this.generateEncodedLine(group, path, -1.6, 0.4,
+        this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, 1.0));
+      
+      // Location ID high block
+      this.generateEncodedLine(group, path, -1.6, TRACK.LANE_WIDTH,
+        this.createFullPattern(tagArray, 'L', path.startLocationID, laneLayout.startOffset, 1.0));
+      
+      // Reset block
+      this.generateEncodedLine(group, path, -1.9, 1.6,
+        this.createFullPattern(tagArray, 'R', 0, laneLayout.startOffset, 1.0));
+    }
   }
 
   /**
@@ -559,58 +621,43 @@ class TrackGenerator {
       laneLayout.endResetPadding
     );
     
-    // Determine starting location ID
-    let locationID;
-    if (path.isSingle && path.singleType === 'encoded') {
-      locationID = path.startLocationID;
-    } else {
-      locationID = cumulativeLocationCount;
-    }
-    
-    // Handle single segments with padding types
-    if (path.isSingle && (path.singleType === 'upper-padding' || path.singleType === 'lower-padding')) {
-      this.generateSinglePaddingLane(group, path, offset, path.singleType === 'upper-padding');
-      return 0;
-    }
+    // Use cumulative location count for location ID
+    const locationID = cumulativeLocationCount;
     
     // Lane line with transition pattern
-    const lanePattern = path.isSingle ? null : this.createTransitionPattern(laneArcLength, true);
+    const lanePattern = this.createTransitionPattern(laneArcLength, true);
     this.generateEncodedLine(group, path, offset, TRACK.LANE_WIDTH, lanePattern);
     
     // Skip encoding layers in simple mode
     if (this.viewMode === 'simple') return laneLayout.locations;
     
-    const renderLayers = !path.isSingle || path.singleType === 'encoded';
     const lowerIsLonger = outerEdgeArcLength > innerEdgeArcLength;
+    const lowerScale = lowerIsLonger ? lengthScale : 1.0;
+    const upperScale = lowerIsLonger ? 1.0 : lengthScale;
     
-    if (renderLayers) {
-      const lowerScale = lowerIsLonger ? lengthScale : 1.0;
-      const upperScale = lowerIsLonger ? 1.0 : lengthScale;
-      
-      // NOTE: Odd value - 1.6mm offset for data blocks
-      // Lower low block (always on)
-      this.generateEncodedLine(group, path, offset + 1.6, 0.4,
-        this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, lowerScale));
-      
-      // Segment ID high block
-      const segmentIDValue = path.reversed ? 127 - path.segmentID : path.segmentID;
-      this.generateEncodedLine(group, path, offset + 1.6, TRACK.LANE_WIDTH,
-        this.createFullPattern(tagArray, 'S', segmentIDValue, laneLayout.startOffset, lowerScale));
-      
-      // NOTE: Odd value - 1.6mm offset for upper data blocks
-      // Upper low block (always on)
-      this.generateEncodedLine(group, path, offset - 1.6, 0.4,
-        this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, upperScale));
-      
-      // Location ID high block
-      this.generateEncodedLine(group, path, offset - 1.6, TRACK.LANE_WIDTH,
-        this.createFullPattern(tagArray, 'L', locationID, laneLayout.startOffset, upperScale));
-      
-      // NOTE: Odd value - 1.9mm offset for reset block (not 1.6)
-      // Reset block
-      this.generateEncodedLine(group, path, offset - 1.9, 1.6,
-        this.createFullPattern(tagArray, 'R', 0, laneLayout.startOffset, upperScale));
-    }
+    // NOTE: Odd value - 1.6mm offset for data blocks
+    // Lower low block (always on)
+    this.generateEncodedLine(group, path, offset + 1.6, 0.4,
+      this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, lowerScale));
+    
+    // Segment ID high block
+    const segmentIDValue = path.reversed ? 127 - path.segmentID : path.segmentID;
+    this.generateEncodedLine(group, path, offset + 1.6, TRACK.LANE_WIDTH,
+      this.createFullPattern(tagArray, 'S', segmentIDValue, laneLayout.startOffset, lowerScale));
+    
+    // NOTE: Odd value - 1.6mm offset for upper data blocks
+    // Upper low block (always on)
+    this.generateEncodedLine(group, path, offset - 1.6, 0.4,
+      this.createFullPattern(tagArray, 'A', 127, laneLayout.startOffset, upperScale));
+    
+    // Location ID high block
+    this.generateEncodedLine(group, path, offset - 1.6, TRACK.LANE_WIDTH,
+      this.createFullPattern(tagArray, 'L', locationID, laneLayout.startOffset, upperScale));
+    
+    // NOTE: Odd value - 1.9mm offset for reset block (not 1.6)
+    // Reset block
+    this.generateEncodedLine(group, path, offset - 1.9, 1.6,
+      this.createFullPattern(tagArray, 'R', 0, laneLayout.startOffset, upperScale));
     
     return laneLayout.locations;
   }
@@ -645,25 +692,6 @@ class TrackGenerator {
     const edgeBArcLength = this.calculateOffsetArcLength(path, offset + edgeBOffset);
     this.generateEncodedLine(group, path, offset + edgeBOffset, TRACK.LANE_WIDTH + 0.2,
       this.createTransitionPattern(edgeBArcLength, true));
-  }
-
-  /**
-   * Generate single segment padding lane (solid lines, no transitions)
-   * @param {SVGGElement} group - Parent SVG group
-   * @param {PathElement} path - Path element
-   * @param {number} offset - Lane offset
-   * @param {boolean} isUpper - Upper or lower padding
-   */
-  generateSinglePaddingLane(group, path, offset, isUpper) {
-    // NOTE: Odd values - offsets for single padding
-    const edgeOffset = isUpper ? 1.6 : -1.6;
-    const narrowOffset = isUpper ? -0.6 : 0.6;
-    const outerOffset = isUpper ? -2.4 : 2.4;
-    
-    // Solid lines (no dash pattern)
-    this.generateEncodedLine(group, path, offset + edgeOffset, TRACK.LANE_WIDTH + 0.2, null);
-    this.generateEncodedLine(group, path, offset + narrowOffset, 0.4, null);
-    this.generateEncodedLine(group, path, offset + outerOffset, TRACK.LANE_WIDTH + 0.2, null);
   }
 
   /**
