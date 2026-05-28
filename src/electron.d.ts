@@ -1,12 +1,8 @@
 // Type definitions for Electron APIs exposed via preload
 
 interface ElectronAPI {
-  readFile: (filePath: string) => Buffer;
-  writeFile: (filePath: string, data: string | Buffer) => boolean;
-  basename: (filePath: string) => string;
-  extname: (filePath: string) => string;
-  dirname: (filePath: string) => string;
-  join: (...paths: string[]) => string;
+  readFile: (filePath: string) => Promise<Buffer>;
+  writeFile: (filePath: string, data: string | Buffer) => Promise<boolean>;
   showOpenDialog: (options: any) => Promise<{
     canceled: boolean;
     filePaths: string[];
@@ -15,6 +11,17 @@ interface ElectronAPI {
     canceled: boolean;
     filePath?: string;
   }>;
+  exportPDF: (options: {
+    filePath: string;
+    svgContent: string;
+    width: number;
+    height: number;
+    paperWidth: number;
+    paperHeight: number;
+    paperName: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  loadPrefabs: () => Promise<string | null>;
+  savePrefabs: (data: string) => Promise<boolean>;
 }
 
 declare global {

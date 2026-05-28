@@ -47,7 +47,7 @@ function handleKeyDown(e) {
   // Undo/Redo
   if (e.ctrlKey && e.key === 'z') {
     e.preventDefault();
-    if (history.undo()) {
+    if (undoHistory.undo()) {
       renderScene();
       updateHierarchy();
       updateInspector();
@@ -58,7 +58,7 @@ function handleKeyDown(e) {
   
   if (e.ctrlKey && e.key === 'y') {
     e.preventDefault();
-    if (history.redo()) {
+    if (undoHistory.redo()) {
       renderScene();
       updateHierarchy();
       updateInspector();
@@ -78,7 +78,7 @@ function handleKeyDown(e) {
   
   // Delete selected element
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selectedElement) {
-    history.saveState('delete');
+    undoHistory.saveState('delete');
     scene.removeElement(scene.selectedElement);
     renderScene();
     updateHierarchy();
@@ -279,7 +279,7 @@ function setupFileMenu() {
   document.getElementById('file-new')?.addEventListener('click', () => {
     if (confirm('Create new project? Unsaved changes will be lost.')) {
       scene.clear();
-      history.clear();
+      undoHistory.clear();
       renderScene();
       updateHierarchy();
       updateInspector();
@@ -394,7 +394,7 @@ function showAllElements(element) {
 // ============================================
 function createEmptyElement() {
   // Save state for undo before creating element
-  history.saveState('create');
+  undoHistory.saveState('create');
   
   // Create at center of current view
   const workspaceRect = dom.workspace.getBoundingClientRect();
@@ -423,7 +423,7 @@ function createEmptyElement() {
 
 function createLineElement(lineType) {
   // Save state for undo before creating element
-  history.saveState('create');
+  undoHistory.saveState('create');
   
   // Create at center of current view
   const workspaceRect = dom.workspace.getBoundingClientRect();
@@ -452,7 +452,7 @@ function createLineElement(lineType) {
 
 function createTransitionElement() {
   // Save state for undo before creating element
-  history.saveState('create');
+  undoHistory.saveState('create');
   
   // Create at center of current view
   const workspaceRect = dom.workspace.getBoundingClientRect();
@@ -481,7 +481,7 @@ function createTransitionElement() {
 
 function createPathElement(curveType) {
   // Save state for undo before creating element
-  history.saveState('create');
+  undoHistory.saveState('create');
   
   // Create at center of current view
   const workspaceRect = dom.workspace.getBoundingClientRect();
@@ -514,7 +514,7 @@ function createPathElement(curveType) {
 
 function createSinglePathElement(curveType) {
   // Save state for undo before creating element
-  history.saveState('create');
+  undoHistory.saveState('create');
   
   // Create at center of current view
   const workspaceRect = dom.workspace.getBoundingClientRect();

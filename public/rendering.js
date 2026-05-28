@@ -7,8 +7,8 @@
 // Scene Rendering
 // ============================================
 function renderScene() {
-  dom.elementsLayer.innerHTML = '';
-  dom.gizmoLayer.innerHTML = '';
+  dom.elementsLayer.replaceChildren();
+  dom.gizmoLayer.replaceChildren();
   
   // Render all root elements (and their children recursively)
   for (const el of scene.elements) {
@@ -912,7 +912,7 @@ function setupHierarchyTreeDropZone() {
     if (e.target === tree || e.target.classList.contains('hierarchy-empty')) {
       e.preventDefault();
       
-      history.saveState('unparent');
+      undoHistory.saveState('unparent');
       scene.reparentElement(state.hierarchyDragElement, null);
       
       tree.classList.remove('drop-root');
@@ -1036,7 +1036,7 @@ function renderHierarchyItem(element, container, depth) {
     if (!state.hierarchyDragElement || state.hierarchyDragElement === element) return;
     
     // Save state for undo before reparenting
-    history.saveState('reparent');
+    undoHistory.saveState('reparent');
     
     const dragEl = state.hierarchyDragElement;
     const dropEl = element;
@@ -1114,7 +1114,7 @@ function showHierarchyContextMenu(x, y, element) {
     textContent: 'Delete'
   });
   deleteBtn.addEventListener('click', () => {
-    history.saveState('delete');
+    undoHistory.saveState('delete');
     scene.removeElement(element);
     renderScene();
     updateHierarchy();
@@ -1162,7 +1162,7 @@ function duplicateElement(element) {
   const newElement = deserializeElement(data, element.parent);
   
   // Add to scene at same level as original
-  history.saveState('duplicate');
+  undoHistory.saveState('duplicate');
   
   if (element.parent) {
     const idx = element.parent.children.indexOf(element);
@@ -1705,28 +1705,28 @@ function updateInspector() {
   
   // Flip buttons (for Line, Transition, Path)
   document.getElementById('inspector-flip-x')?.addEventListener('click', () => {
-    history.saveState('flip X');
+    undoHistory.saveState('flip X');
     flipElementControlPoints(el, 'x');
     renderScene();
     updateInspector();
   });
   
   document.getElementById('inspector-flip-y')?.addEventListener('click', () => {
-    history.saveState('flip Y');
+    undoHistory.saveState('flip Y');
     flipElementControlPoints(el, 'y');
     renderScene();
     updateInspector();
   });
   
   document.getElementById('inspector-flip-parent-x')?.addEventListener('click', () => {
-    history.saveState('flip across parent X');
+    undoHistory.saveState('flip across parent X');
     flipElementAcrossParent(el, 'x');
     renderScene();
     updateInspector();
   });
   
   document.getElementById('inspector-flip-parent-y')?.addEventListener('click', () => {
-    history.saveState('flip across parent Y');
+    undoHistory.saveState('flip across parent Y');
     flipElementAcrossParent(el, 'y');
     renderScene();
     updateInspector();
@@ -1743,7 +1743,7 @@ function updateInspector() {
   });
   
   document.getElementById('inspector-delete')?.addEventListener('click', () => {
-    history.saveState('delete');
+    undoHistory.saveState('delete');
     scene.removeElement(el);
     renderScene();
     updateHierarchy();
@@ -1769,7 +1769,7 @@ function updateInspector() {
   // Event listeners - Line specific
   if (el.type === 'Line') {
     document.getElementById('inspector-line-type')?.addEventListener('change', (e) => {
-      history.saveState('change type');
+      undoHistory.saveState('change type');
       const newType = e.target.value;
       const oldType = el.lineType;
       el.lineType = newType;
@@ -1818,7 +1818,7 @@ function updateInspector() {
     });
     
     document.getElementById('inspector-curve-type')?.addEventListener('change', (e) => {
-      history.saveState('change type');
+      undoHistory.saveState('change type');
       const newType = e.target.value;
       el.curveType = newType;
       el.points = el.createDefaultPoints(newType);

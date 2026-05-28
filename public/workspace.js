@@ -134,6 +134,33 @@ class EmptyElement extends Element {
 }
 
 // ============================================
+// Shared Pivot Helper
+// ============================================
+
+/**
+ * Apply a new pivot world position: update the element's local pivot
+ * and restore all control points to preserve their world geometry.
+ * @param {Element} element - Element with a points array
+ * @param {{x:number,y:number}[]} worldCoords - Current world positions of all control points
+ * @param {number} newPivotWorldX - New pivot X in world space
+ * @param {number} newPivotWorldY - New pivot Y in world space
+ */
+function _applyPivotAt(element, worldCoords, newPivotWorldX, newPivotWorldY) {
+  if (element.parent) {
+    const parentPos = element.parent.getWorldPosition();
+    element.pivot.x = newPivotWorldX - parentPos.x;
+    element.pivot.y = newPivotWorldY - parentPos.y;
+  } else {
+    element.pivot.x = newPivotWorldX;
+    element.pivot.y = newPivotWorldY;
+  }
+  for (let i = 0; i < element.points.length; i++) {
+    element.points[i].x = worldCoords[i].x - newPivotWorldX;
+    element.points[i].y = worldCoords[i].y - newPivotWorldY;
+  }
+}
+
+// ============================================
 // Line Element - Spline paths
 // ============================================
 class LineElement extends Element {
@@ -195,53 +222,17 @@ class LineElement extends Element {
         break;
     }
     
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    // Points are relative to pivot, so: point.local = point.world - pivot.world
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
-    
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
     this.pivotMode = newMode;
   }
   
   // Update center pivot position to be between start and end
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
-    
-    // Step 1: Track world coordinates of all control points
-    const worldPoints = this.getWorldPoints();
-    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
-    
-    // Step 2: Calculate center world position
+    const worldCoords = this.getWorldPoints().map(pt => ({ x: pt.x, y: pt.y }));
     const newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
     const newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
-    
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
   }
   
   createDefaultPoints(lineType) {
@@ -439,53 +430,17 @@ class TransitionElement extends Element {
         newPivotWorldY = (worldCoords[0].y + worldCoords[1].y) / 2;
         break;
     }
-    
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
-    
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
     this.pivotMode = newMode;
   }
   
   // Update center pivot position to be between start and end
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
-    
-    // Step 1: Track world coordinates of all control points
-    const worldPoints = this.getWorldPoints();
-    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
-    
-    // Step 2: Calculate center world position
+    const worldCoords = this.getWorldPoints().map(pt => ({ x: pt.x, y: pt.y }));
     const newPivotWorldX = (worldCoords[0].x + worldCoords[1].x) / 2;
     const newPivotWorldY = (worldCoords[0].y + worldCoords[1].y) / 2;
-    
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
   }
   
   // Get SVG path data
@@ -591,52 +546,17 @@ class PathElement extends Element {
         break;
     }
     
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
-    
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
     this.pivotMode = newMode;
   }
   
   // Update center pivot position to be between start and end
   updateCenterPivot() {
     if (this.pivotMode !== 'center' || this.points.length < 2) return;
-    
-    // Step 1: Track world coordinates of all control points
-    const worldPoints = this.getWorldPoints();
-    const worldCoords = worldPoints.map(pt => ({ x: pt.x, y: pt.y }));
-    
-    // Step 2: Calculate center world position
+    const worldCoords = this.getWorldPoints().map(pt => ({ x: pt.x, y: pt.y }));
     const newPivotWorldX = (worldCoords[0].x + worldCoords[worldCoords.length - 1].x) / 2;
     const newPivotWorldY = (worldCoords[0].y + worldCoords[worldCoords.length - 1].y) / 2;
-    
-    // Set the new pivot position (convert to local if parented)
-    if (this.parent) {
-      const parentPos = this.parent.getWorldPosition();
-      this.pivot.x = newPivotWorldX - parentPos.x;
-      this.pivot.y = newPivotWorldY - parentPos.y;
-    } else {
-      this.pivot.x = newPivotWorldX;
-      this.pivot.y = newPivotWorldY;
-    }
-    
-    // Step 3: Restore control points to their original world positions
-    for (let i = 0; i < this.points.length; i++) {
-      this.points[i].x = worldCoords[i].x - newPivotWorldX;
-      this.points[i].y = worldCoords[i].y - newPivotWorldY;
-    }
+    _applyPivotAt(this, worldCoords, newPivotWorldX, newPivotWorldY);
   }
   
   createDefaultPoints(curveType) {
@@ -947,7 +867,7 @@ const scene = {
 // ============================================
 // Undo/Redo System
 // ============================================
-const history = {
+const undoHistory = {
   undoStack: [],
   redoStack: [],
   maxSize: 50,
@@ -1047,7 +967,8 @@ const history = {
     
     return {
       elements: scene.elements.map(serializeElement),
-      selectedId: scene.selectedElement?.id || null
+      selectedId: scene.selectedElement?.id || null,
+      counter: Element.counter
     };
   },
   
@@ -1125,6 +1046,10 @@ const history = {
     // Restore selection
     if (snapshot.selectedId) {
       scene.selectedElement = scene.findElementById(snapshot.selectedId);
+    }
+    // Restore element counter to prevent drift after undo/redo cycles
+    if (snapshot.counter !== undefined) {
+      Element.counter = snapshot.counter;
     }
   },
   

@@ -32,7 +32,7 @@ function setupGizmos() {
         const worldPos = screenToWorld(e.clientX, e.clientY);
         
         // Create ImageElement from template
-        history.saveState('add image');
+        undoHistory.saveState('add image');
         const imageEl = new ImageElement();
         imageEl.setPosition(worldPos.x, worldPos.y);
         imageEl.setFromTemplate(template);
@@ -272,7 +272,7 @@ function handleWorkspaceMouseDown(e) {
   const gizmoHit = hitTestGizmo(screenX, screenY);
   if (gizmoHit && e.button === 0) {
     // Save state for undo before starting gizmo drag
-    history.saveState('transform');
+    undoHistory.saveState('transform');
     
     state.isDraggingGizmo = true;
     state.gizmoAxis = gizmoHit;
@@ -313,7 +313,7 @@ function handleWorkspaceMouseDown(e) {
     scene.selectElement(hitElement);
     
     // Save state for undo before starting drag
-    history.saveState('move');
+    undoHistory.saveState('move');
     
     // Check if this is an element with control points and pivot mode
     const hasControlPoints = (hitElement.type === 'Line' || hitElement.type === 'Transition' || hitElement.type === 'Path') && hitElement.points;

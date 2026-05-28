@@ -352,6 +352,80 @@ function newProject() {
 // ============================================
 const prefabs = [];
 
+/**
+ * Generate a small inline SVG thumbnail from a prefab's serialized element data.
+ * Recursively collects all drawable paths, computes a bounding box, and scales
+ * everything to fit in a square of `size` pixels.
+ * Returns an SVG string, or null if the element has no drawable geometry.
+ */
+function generatePrefabThumbnailSVG(data, size = 60) {
+  const paths = [];
+
+  function collect(elData, parentX = 0, parentY = 0) {
+    const pivotX = (elData.pivot?.x || 0) + parentX;
+    const pivotY = (elData.pivot?.y || 0) + parentY;
+    if (elData.points && elData.points.length >= 2) {
+      paths.push({
+        pts: elData.points.map(p => ({ x: pivotX + p.x, y: pivotY + p.y })),
+        curveType: elData.lineType || elData.curveType || 'linear',
+        color: elData.color || (elData.type === 'Path' ? '#ff6600' : '#ffffff'),
+        isDot: elData.lineType === 'dot',
+        isTransition: elData.type === 'Transition'
+      });
+    }
+    if (elData.children) {
+      for (const child of elData.children) collect(child, pivotX, pivotY);
+    }
+  }
+
+  collect(data);
+  if (paths.length === 0) return null;
+
+  // Bounding box over all world-space points
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of paths) {
+    for (const pt of p.pts) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+
+  const padding = 8;
+  const rangeW = maxX - minX || 1;
+  const rangeH = maxY - minY || 1;
+  const scale = (size - padding * 2) / Math.max(rangeW, rangeH);
+  const offsetX = (size - rangeW * scale) / 2 - minX * scale;
+  const offsetY = (size - rangeH * scale) / 2 - minY * scale;
+  const tx = x => (x * scale + offsetX).toFixed(1);
+  const ty = y => (y * scale + offsetY).toFixed(1);
+
+  let svgPaths = '';
+  for (const p of paths) {
+    const pts = p.pts;
+    let d;
+    if (p.curveType === 'bezier' && pts.length >= 4) {
+      d = `M ${tx(pts[0].x)} ${ty(pts[0].y)} C ${tx(pts[1].x)} ${ty(pts[1].y)}, ${tx(pts[2].x)} ${ty(pts[2].y)}, ${tx(pts[3].x)} ${ty(pts[3].y)}`;
+    } else if (p.curveType === 'quadratic' && pts.length >= 3) {
+      d = `M ${tx(pts[0].x)} ${ty(pts[0].y)} Q ${tx(pts[1].x)} ${ty(pts[1].y)}, ${tx(pts[2].x)} ${ty(pts[2].y)}`;
+    } else {
+      d = `M ${tx(pts[0].x)} ${ty(pts[0].y)}`;
+      for (let i = 1; i < pts.length; i++) {
+        d += ` L ${tx(pts[i].x)} ${ty(pts[i].y)}`;
+      }
+    }
+    // Invert black lines so they're visible on the dark thumbnail background
+    const stroke = p.color === '#000000' ? '#cccccc' : p.color;
+    const dashAttr = p.isDot
+      ? ' stroke-dasharray="2 3"'
+      : p.isTransition ? ' stroke-dasharray="8 1"' : '';
+    svgPaths += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${svgPaths}</svg>`;
+}
+
 function savePrefab(element) {
   // Clone the element with new IDs
   const data = serializeElement(element);
@@ -368,7 +442,8 @@ function savePrefab(element) {
   
   prefabs.push(prefab);
   updatePrefabsGrid();
-  
+  persistPrefabs();
+
   console.log('Prefab saved:', prefab.name);
   return prefab;
 }
@@ -402,7 +477,7 @@ function instantiatePrefab(prefab) {
   element.setPosition(Math.round(centerX), Math.round(centerY));
   
   // Add to scene
-  history.saveState('instantiate prefab');
+  undoHistory.saveState('instantiate prefab');
   scene.addElement(element);
   scene.selectElement(element);
   
@@ -419,6 +494,7 @@ function deletePrefab(prefabId) {
   if (idx >= 0) {
     prefabs.splice(idx, 1);
     updatePrefabsGrid();
+    persistPrefabs();
   }
 }
 
@@ -428,46 +504,71 @@ function updatePrefabsGrid() {
     console.error('Could not find .resource-grid in prefabs tab!');
     return;
   }
-  
+
   if (prefabs.length === 0) {
-    grid.innerHTML = '<div class="resource-empty">No prefabs available. Drag elements from hierarchy to save.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'resource-empty';
+    empty.textContent = 'No prefabs available. Drag elements from hierarchy to save.';
+    grid.replaceChildren(empty);
     return;
   }
-  
-  grid.innerHTML = '';
+
+  grid.replaceChildren();
   for (const prefab of prefabs) {
     const item = createElement('div', {
       className: 'resource-item',
       'data-prefab-id': prefab.id,
       title: prefab.name
     });
-    
-    const icon = createElement('span', {
-      className: 'resource-icon',
-      textContent: getElementIcon(prefab.data.type, prefab.data)
-    });
-    item.appendChild(icon);
-    
+
+    // SVG thumbnail (falls back to text icon for geometry-less elements)
+    const thumb = createElement('div', { className: 'resource-thumbnail' });
+    const svgMarkup = generatePrefabThumbnailSVG(prefab.data);
+    if (svgMarkup) {
+      thumb.innerHTML = svgMarkup;
+    } else {
+      const icon = createElement('span', {
+        className: 'resource-icon',
+        textContent: getElementIcon(prefab.data.type, prefab.data)
+      });
+      thumb.appendChild(icon);
+    }
+    item.appendChild(thumb);
+
     const label = createElement('span', {
-      className: 'resource-label',
+      className: 'resource-name',
       textContent: prefab.name
     });
     item.appendChild(label);
-    
-    // Double-click to instantiate
-    item.addEventListener('dblclick', () => {
-      instantiatePrefab(prefab);
-    });
-    
-    // Right-click to delete
+
+    item.addEventListener('dblclick', () => instantiatePrefab(prefab));
     item.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (confirm(`Delete prefab "${prefab.name}"?`)) {
-        deletePrefab(prefab.id);
-      }
+      if (confirm(`Delete prefab "${prefab.name}"?`)) deletePrefab(prefab.id);
     });
-    
+
     grid.appendChild(item);
+  }
+}
+
+async function persistPrefabs() {
+  if (!window.electronAPI?.savePrefabs) return;
+  await window.electronAPI.savePrefabs(JSON.stringify(prefabs, null, 2));
+}
+
+async function loadGlobalPrefabs() {
+  if (!window.electronAPI?.loadPrefabs) return;
+  try {
+    const json = await window.electronAPI.loadPrefabs();
+    if (!json) return;
+    const data = JSON.parse(json);
+    if (Array.isArray(data)) {
+      prefabs.length = 0;
+      for (const p of data) prefabs.push(p);
+      updatePrefabsGrid();
+    }
+  } catch (e) {
+    console.warn('Failed to load global prefabs:', e);
   }
 }
 
@@ -676,6 +777,9 @@ function setupResourceDropZones() {
       }
     });
   }
+
+  // Load globally persisted prefabs on startup
+  loadGlobalPrefabs();
 }
 
 function handleTemplateFileDrop(file) {

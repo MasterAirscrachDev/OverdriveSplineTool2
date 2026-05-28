@@ -7,22 +7,20 @@
 // ============================================
 // Track Constants
 // ============================================
-const TRACK = {
-  BARS: 7,                    // 7-bit binary encoding
-  BLOCK_LENGTH: 10,           // Length per encoded bit (mm)
-  LANE_SPACING: 8,            // Distance between lane centers (mm)
-  BORDER_WIDTH: 17,           // Track border thickness (mm)
+const TRACK = Object.freeze({
+  BARS: 7,                     // 7-bit binary encoding
+  BLOCK_LENGTH: 10,            // Length per encoded bit (mm)
+  LANE_SPACING: 8,             // Distance between lane centers (mm)
+  BORDER_WIDTH: 17,            // Track border thickness (mm)
   TRANSITION_BLOCK_LENGTH: 10, // Start/end transition blocks (mm)
-  LANE_WIDTH: 1,              // Standard lane line width (mm)
-  LOCATION_UNITS: 14,         // 7 bars + 7 spaces = 14 units
-  RESET_UNITS: 2,             // space + bar = 2 units
+  LANE_WIDTH: 1,               // Standard lane line width (mm)
+  LOCATION_UNITS: 14,          // 7 bars + 7 spaces = 14 units
+  RESET_UNITS: 2,              // space + bar = 2 units
   // NOTE: Odd value - seems like lane spacing should account for 1mm lane width
-  LANE_OFFSET_SPACING: 9      // LANE_SPACING + 1 = 9mm between lane centers
-};
-
-// Derived constants
-TRACK.LOCATION_LENGTH = TRACK.LOCATION_UNITS * TRACK.BLOCK_LENGTH; // 140mm
-TRACK.RESET_LENGTH = TRACK.RESET_UNITS * TRACK.BLOCK_LENGTH;       // 20mm
+  LANE_OFFSET_SPACING: 9,      // LANE_SPACING + 1 = 9mm between lane centers
+  LOCATION_LENGTH: 140,        // LOCATION_UNITS * BLOCK_LENGTH (mm)
+  RESET_LENGTH: 20             // RESET_UNITS * BLOCK_LENGTH (mm)
+});
 
 // ============================================
 // Track Generator Class

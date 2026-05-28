@@ -2,39 +2,21 @@
 // This runs in the renderer process before the web page is loaded
 
 import { contextBridge, ipcRenderer } from 'electron';
-import fs from 'node:fs';
-import path from 'node:path';
 
-// Expose filesystem API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
-  readFile: (filePath: string) => {
-    try {
-      return fs.readFileSync(filePath);
-    } catch (error) {
-      const err = error as Error;
-      throw new Error(`Failed to read file: ${err.message}`);
-    }
+  readFile: async (filePath: string) => {
+    return ipcRenderer.invoke('read-file', filePath);
   },
-  writeFile: (filePath: string, data: string | Buffer) => {
-    try {
-      fs.writeFileSync(filePath, data);
-      return true;
-    } catch (error) {
-      const err = error as Error;
-      throw new Error(`Failed to write file: ${err.message}`);
-    }
+  writeFile: async (filePath: string, data: string | Buffer) => {
+    return ipcRenderer.invoke('write-file', filePath, data);
   },
-  basename: (filePath: string) => path.basename(filePath),
-  extname: (filePath: string) => path.extname(filePath),
-  dirname: (filePath: string) => path.dirname(filePath),
-  join: (...paths: string[]) => path.join(...paths),
-  showOpenDialog: async (options: any) => {
-    return await ipcRenderer.invoke('show-open-dialog', options);
+  showOpenDialog: (options: any) => {
+    return ipcRenderer.invoke('show-open-dialog', options);
   },
-  showSaveDialog: async (options: any) => {
-    return await ipcRenderer.invoke('show-save-dialog', options);
+  showSaveDialog: (options: any) => {
+    return ipcRenderer.invoke('show-save-dialog', options);
   },
-  exportPDF: async (options: {
+  exportPDF: (options: {
     filePath: string;
     svgContent: string;
     width: number;
@@ -43,7 +25,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     paperHeight: number;
     paperName: string;
   }) => {
-    return await ipcRenderer.invoke('export-pdf', options);
+    return ipcRenderer.invoke('export-pdf', options);
+  },
+  loadPrefabs: (): Promise<string | null> => {
+    return ipcRenderer.invoke('load-prefabs');
+  },
+  savePrefabs: (data: string): Promise<boolean> => {
+    return ipcRenderer.invoke('save-prefabs', data);
   }
 });
 
